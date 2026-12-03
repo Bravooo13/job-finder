@@ -2,6 +2,7 @@
 
 The page is built fresh on every load. The one thing it can change is the To apply list
 (POST /api/to-apply {"add": [...]} or {"remove": [...]}): it never applies, queues or submits.
+POST /api/accounts/password {"host"} reads one job-site password from the Keychain for the Accounts tab.
 Only 127.0.0.1 / localhost are answered, and a POST needs the page's token and a same-origin request.
 """
 from __future__ import annotations
@@ -68,6 +69,19 @@ def make_handler(token: str, port: int):
                 return self._send(403, b'{"error": "cross-site request"}', "application/json")
             if self.headers.get("X-Job-Finder-Token") != token:
                 return self._send(403, b'{"error": "reload the page"}', "application/json")
+            if self.path == "/api/accounts/password":  # one password from the Keychain, for the Accounts tab's Show/Copy
+                from . import accounts
+
+                try:
+                    n = min(int(self.headers.get("Content-Length") or 0), 10_000)
+                    host = str(json.loads(self.rfile.read(n) or b"{}").get("host") or "")
+                except (ValueError, AttributeError):
+                    return self._send(400, b'{"error": "bad request"}', "application/json")
+                acct = accounts.get(host) if host else None
+                if not acct or not acct.get("password"):
+                    return self._send(404, b'{"error": "no password saved for that site"}', "application/json")
+                store.log("you", "show-password", f"Showed the password for {acct.get('company') or host}")
+                return self._send(200, json.dumps({"password": acct["password"]}).encode(), "application/json")
             if self.path != "/api/to-apply":
                 return self._send(404, b'{"error": "not found"}', "application/json")
             try:

@@ -50,7 +50,8 @@ def test_check_first_send_code_step_and_silent_submit(private, server):
 
     config.ensure_private()
     config.save_profile(PROFILE)
-    (config.PRIVATE / "settings.yaml").write_text(yaml.safe_dump({**config.settings(), "consent": True, "submit": "sure", "pause_seconds": 0, "headless": True}))
+    (config.PRIVATE / "settings.yaml").write_text(yaml.safe_dump({**config.settings(), "consent": True, "submit": "sure", "pause_seconds": 0, "headless": True,
+                                                                         "code_wait_minutes": 0.05, "submit_watch_seconds": 15}))  # no code comes: don't wait the real 10 min
     config.FILES.mkdir(parents=True, exist_ok=True)
     (config.FILES / "resume.pdf").write_bytes(b"%PDF-1.4\n%mock\n")
 

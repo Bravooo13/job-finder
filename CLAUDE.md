@@ -4,6 +4,10 @@ Read this first. It says what Job Finder is, how it is built, how to run and
 ship it, how an AI agent should use it to find and apply for jobs, and what is
 next. Keep it current when you change something big (update "Status").
 
+This file covers **v1**, the Next.js app. The newer Python toolkit in `vnext/`
+(the one in active use) has its own guide: **`vnext/CLAUDE.md`**. If you were
+opened in `vnext/`, read that one instead.
+
 Personal context about the owner (school, goals, visa situation, preferences,
 how he likes to work) is in **`USER.md`** next to this file. It is local only
 (gitignored) because this repo is public. Read it if it exists, and never

@@ -55,7 +55,9 @@ create index if not exists job_events_job on job_events(job_id);
 """
 # Columns added after the first release; db() adds any that an older database lacks.
 JOB_COLUMNS = {"industry": "text", "role_type": "text", "job_type": "text", "workplace": "text", "years": "integer",
-               "pay": "text", "company_key": "text", "class_version": "integer default 0", "note": "text"}
+               "pay": "text", "company_key": "text", "class_version": "integer default 0", "note": "text",
+               "fit": "integer", "fit_detail": "text", "fit_key": "text",
+               "focus": "integer", "out_reason": "text", "tier": "integer", "tier_points": "integer", "tier_detail": "text"}
 # My jobs, after applying: the tracker.
 TRACK = ["new", "saved", "applied", "interview", "offer", "rejected", "withdrawn", "dismissed"]
 TRACK_LABELS = {"new": "New", "saved": "Saved", "applied": "Applied", "interview": "Interviewing", "offer": "Offer",
@@ -66,10 +68,13 @@ _migrated = False
 @contextmanager
 def db() -> Iterator[sqlite3.Connection]:
     config.ensure_private()
-    con = sqlite3.connect(config.DB_PATH)
+    con = sqlite3.connect(config.DB_PATH, timeout=30)  # a find run and an apply run can write at the same time
     con.row_factory = sqlite3.Row
     global _migrated
     if not _migrated:
+        # WAL: readers (the dashboard reading 90k jobs) and writers (apply, refit) don't block each other.
+        # In the old rollback journal a long read locked the apply run out and crashed its watch loop.
+        con.execute("pragma journal_mode=wal")
         con.executescript(SCHEMA)
         have = {r[1] for r in con.execute("pragma table_info(jobs)")}
         for col, typ in JOB_COLUMNS.items():
@@ -92,6 +97,9 @@ def _row(r: Optional[sqlite3.Row]) -> Optional[dict[str, Any]]:
     for k in ("reasons", "needs", "checks", "answers"):
         if k in d and isinstance(d[k], str):
             d[k] = json.loads(d[k] or "[]")
+    for k in ("fit_detail", "tier_detail"):
+        if isinstance(d.get(k), str):
+            d[k] = json.loads(d[k] or "{}")
     return d
 
 
@@ -180,6 +188,75 @@ def reclassify(force: bool = False) -> int:
             con.execute("update jobs set industry=?, role_type=?, job_type=?, workplace=?, years=?, pay=?, company_key=?, class_version=? where id=?",
                         (c["industry"], c["role_type"], c["job_type"], c["workplace"], c["years"], c["pay"], c["company_key"], classify.CLASS_VERSION, r["id"]))
         return len(rows)
+
+
+def _fit_chunk(args: tuple) -> list[tuple]:
+    from . import fit
+
+    cand, key, rows = args
+    out = []
+    for r in rows:
+        d = fit.score(r, cand)
+        out.append((d["fit"], json.dumps(d), key, r["id"]))
+    return out
+
+
+def refit(force: bool = False, ids: Optional[list[str]] = None) -> int:
+    """Scores jobs against the resume (jobfinder/fit.py) when the rules or the owner's evidence changed since their last score."""
+    from . import fit
+
+    reclassify()
+    cand = fit.candidate()
+    key = fit.key(cand)
+    cols = "id, title, company, location, description, level, industry, role_type, job_type, years"
+    with db() as con:
+        if ids:
+            rows = con.execute(f"select {cols} from jobs where id in ({','.join('?' * len(ids))})", tuple(ids)).fetchall()
+        else:
+            rows = con.execute(f"select {cols} from jobs" + ("" if force else " where coalesce(fit_key,'') != ?"), () if force else (key,)).fetchall()
+    rows = [dict(r) for r in rows]
+    if not rows:
+        return 0
+    chunks = [rows[i:i + 1500] for i in range(0, len(rows), 1500)]
+    if len(chunks) > 2:
+        import os
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(max(2, (os.cpu_count() or 4) - 1)) as ex:
+            results = list(ex.map(_fit_chunk, [(cand, key, c) for c in chunks]))
+    else:
+        results = [_fit_chunk((cand, key, c)) for c in chunks]
+    with db() as con:
+        for res in results:
+            con.executemany("update jobs set fit=?, fit_detail=?, fit_key=? where id=?", res)
+    retier()
+    return len(rows)
+
+
+def retier() -> dict[str, int]:
+    """Puts every job in or out of the owner's focus (private/focus.yaml) and gives the ones in focus a tier
+    (jobfinder/tier.py). Cheap, so it runs whenever fits are refreshed: company sizes and H-1B data change too."""
+    from . import tier
+
+    ctx = tier.context()
+    with db() as con:
+        rows = con.execute("select id, title, company, company_key, location, state, description, job_type, visa, fit,"
+                           " workplace, posted_at, pay, json_extract(fit_detail, '$.track') track, json_extract(fit_detail, '$.basis') basis"
+                           " from jobs").fetchall()
+    out, counts = [], {"out": 0, 1: 0, 2: 0, 3: 0}
+    for r in rows:
+        j = {**dict(r), "fit_detail": {"track": r["track"], "basis": r["basis"]}}
+        ok, why = tier.in_focus(j, ctx)
+        if not ok:
+            out.append((0, why, None, None, None, r["id"]))
+            counts["out"] += 1
+            continue
+        t = tier.tier(j, ctx)
+        counts[t["tier"]] += 1
+        out.append((1, None, t["tier"], t["points"], json.dumps(t), r["id"]))
+    with db() as con:
+        con.executemany("update jobs set focus=?, out_reason=?, tier=?, tier_points=?, tier_detail=? where id=?", out)
+    return counts
 
 
 def import_h1b(path: str) -> dict[str, Any]:
@@ -283,12 +360,21 @@ def applications(statuses: Optional[set[str]] = None, limit: int = 500) -> list[
 
 
 def claim_next() -> Optional[dict[str, Any]]:
+    for _ in range(5):
+        with db() as con:
+            r = con.execute("select * from applications where status='queued' order by approved desc, created_at limit 1").fetchone()
+            if not r:
+                return None
+            cur = con.execute("update applications set status='running', attempts=attempts+1, summary='Filling the form…', updated_at=? where id=? and status='queued'", (time.time(), r["id"]))
+            if cur.rowcount == 1:  # else another run claimed it first: never run one application twice
+                return _row(r)
+    return None
+
+
+def unpress(aid: str) -> None:
+    """The Submit button was never clicked (not found): take the lock back so the report isn't 'Sent? Check'."""
     with db() as con:
-        r = con.execute("select * from applications where status='queued' order by approved desc, created_at limit 1").fetchone()
-        if not r:
-            return None
-        con.execute("update applications set status='running', attempts=attempts+1, summary='Filling the form…', updated_at=? where id=? and status='queued'", (time.time(), r["id"]))
-        return _row(r)
+        con.execute("update applications set status='running', submit_pressed_at=null where id=? and status='submitting'", (aid,))
 
 
 def report(aid: str, status: str, **fields: Any) -> dict[str, Any]:
@@ -329,9 +415,19 @@ def act(aid: str, action: str) -> dict[str, Any]:
     what = f"{app['title']} at {app['company']}"
     if app["status"] == "unsure" and action in ("retry", "approve", "send"):
         raise LockedError(f"Submit was already pressed for {what}; the company may have it. Check your email, then 'submitted' or (your call) 'reopen'.")
+    if app["status"] == "submitted" and action in ("retry", "approve", "send", "reopen"):
+        raise LockedError(f"{what} is already submitted; it is never sent again.")
     if action == "send" and app["status"] != "ready":
         raise LockedError(f"{what} isn't ready to send (it is {app['status']}).")
     now = time.time()
+    if app["status"] in ("running", "submitting") and action in ("approve", "retry", "send", "reopen"):
+        # The run has it open: never queue it a second time. Approving only marks it; the run reads it before Review.
+        if action != "approve":
+            raise LockedError(f"{what} is being filled right now; wait for it to finish.")
+        with db() as con:
+            con.execute("update applications set approved=1, updated_at=? where id=?", (now, aid))
+        log("you", action, f"{action}: {what}")
+        return application(aid) or app
     with db() as con:
         if action == "remove":
             con.execute("delete from applications where id=?", (aid,))
@@ -391,3 +487,21 @@ def saved_answers(job_id: Optional[str]) -> list[dict[str, Any]]:
 def activity(limit: int = 100) -> list[dict[str, Any]]:
     with db() as con:
         return [dict(r) for r in con.execute("select * from activity order by at desc limit ?", (limit,))]
+
+
+# ------------------------------------------------------------ emailed codes
+
+def put_code(app_id: str, code: str) -> None:
+    """A code the site emailed the owner, given to a run that is waiting on that application's code page."""
+    d = config.PRIVATE / "codes"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{app_id}.txt").write_text(code.strip())
+
+
+def take_code(app_id: str) -> Optional[str]:
+    f = config.PRIVATE / "codes" / f"{app_id}.txt"
+    if not f.exists():
+        return None
+    code = f.read_text().strip()
+    f.unlink()
+    return code or None

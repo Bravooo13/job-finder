@@ -23,13 +23,19 @@ vnext/
                         Workable, Recruitee, Breezy, BambooHR, Pinpoint, Personio, Simplify,
                         LinkedIn guest search) and board learning from links
     classify.py         visa signal, level, state, industry (21), role type (14), job type, workplace,
-                        years asked, pay, company keys (ported from v1)      match.py   0-100 score
+                        years asked, pay, company keys (ported from v1)      match.py   0-100 search match
+    fit.py              resume fit 0-100 (A-D) for any field: the posting's requirements vs private/fit.yaml
+                        (the standard: skills/job-triage/references/resume-fit.md)
+    tier.py             focus (private/focus.yaml: what he looks for now) and Tier 1-3 for the company and the
+                        opportunity: reputation, pay, size, sponsorship record, program; never his fit
+                        (numbers: config/tiers.yaml; standard: skills/job-triage/references/tiers.md)
     answers.py          the answer engine (70 rules) for application forms
     apply/              runner.py (fill, decide, submit, watch), outcome.py (decide + patterns),
                         sites.py (Workday and multi-page sites), scripts.py (page JS),
                         playwright_driver.py, selenium_driver.py
     dashboard.py        writes private/output/dashboard.html from dashboard/template.html
-                        (tabs: Overview, Found jobs, To apply, Applied + charts, Map, My info = profile.yaml)
+                        (tabs: Overview, Found jobs, To apply, Applied + charts, Map, My info = profile.yaml,
+                        Accounts = job-site accounts; passwords only via `serve` Show/Copy, never in the file)
     server.py           `serve`: the dashboard on 127.0.0.1:3838 with Add / Remove for the To apply list
                         (Host + same-origin + per-run token checked)
     accounts.py         job-site accounts made for you (accounts: true): Keychain + private/accounts.yaml
@@ -45,6 +51,7 @@ vnext/
   tests/                pytest: answers, platforms, store, and Playwright on a mock Greenhouse form
   private/              THE OWNER'S DATA (gitignored, never share): profile.yaml, settings.yaml,
                         searches.yaml, voice.md, jobfinder.db, files/resume.pdf,
+                        files/resume.txt + fit.yaml (resume-fit evidence), focus.yaml (what he looks for now),
                         files/cover-letter-{job}.pdf, browser-profile/, output/dashboard.html
 ```
 
@@ -58,7 +65,7 @@ bash scripts/setup.sh                 # venv, pip install -r requirements.txt, P
 source .venv/bin/activate
 python -m jobfinder init              # creates private/ from config/*.example.yaml (if setup didn't)
 python -m jobfinder import-v1 ../data/job-finder.db   # optional: bring v1's data over
-python -m pytest -q                   # 22 tests, about 3 minutes (one runs a real browser)
+python -m pytest -q                   # 53 tests, about 7 minutes; the browser ones (mock forms in Chromium) take most of it
 ```
 Python 3.10+. Selenium also needs Chrome installed. Then fill `private/profile.yaml`, put the
 resume at `private/files/resume.pdf`, and set `private/searches.yaml`.
@@ -70,10 +77,11 @@ Loading the skills into Claude: see `skills/README.md` (Claude Code: copy into `
 | Step | Command | Skill |
 | --- | --- | --- |
 | Find | `find [--simplify] [--linkedin]`, `add-board URL`, `grab URL` | job-search |
-| Sort | `jobs --visa friendly --min 60`, `save ID...` (his To apply list), `dismiss ID` | job-triage |
+| Find new boards | `discover --links FILE` (web searches of the job systems), `discover --h1b 800`, `discover --names "A; B"` | job-discovery |
+| Sort | `focus`, `jobs --tier 1` (his focus, best tier first), `fit ID` (fit and tier, why), `fit --fetch 300`, `save ID...` (his To apply list), `dismiss ID` | job-triage |
 | His list | dashboard To apply tab (`serve` for buttons), `to-apply`; "apply to my list" → `queue --saved`; "apply to what you think fits" → pick, `save`, `queue --saved` | job-triage, auto-apply |
 | Prepare | resume version, cover letter in `private/files/` | resume-tailor, cover-letter-writer |
-| Apply | `queue ID...` → `apply` → `answer` + `act retry` → `send-ready` → `apply` | auto-apply, application-answers |
+| Apply | `apply` once (background: one browser that keeps taking queued jobs until the window is closed) → `queue ID...` → `answer` + `act retry` → `send-ready` | auto-apply, application-answers |
 | Follow up | `status`, `act ID submitted` | auto-apply |
 | Cover letters | form needs one → `letters` → write (cover-letter-writer) → `letter JOB FILE.md` → `apply` | cover-letter-writer |
 | Track | `track JOB interview\|offer\|rejected\|withdrawn [--note] [--date]`, `note JOB "text"` (JOB = id or company) | |
@@ -86,8 +94,14 @@ Loading the skills into Claude: see `skills/README.md` (Claude Code: copy into `
 
 ## Safety rules (they bind every agent; the owner set them)
 
-- **Never** solve or click a CAPTCHA (even with permission), type a code the site emailed, fill a
-  bot-trap field, or bypass bot detection. Leave the window open and tell the owner.
+- **Never** solve or click a CAPTCHA (even with permission), fill a bot-trap field, or bypass bot
+  detection. Leave the window open and tell the owner.
+- Emailed codes: type one only when the owner gives it, or when `email_codes: true` in
+  `private/settings.yaml` (his setting). Then read it from his Outlook (Microsoft 365 connector):
+  only mail from the application system's sender (Greenhouse…), newer than the Submit press,
+  naming that company; hand it over with `python -m jobfinder code APP CODE`. Read nothing else in
+  his mailbox and store no mail. Workday account verification links follow the same rule when the owner
+  allows it (only that company's Workday mail, sent after the run asked; `code APP LINK`).
 - Accounts and passwords: only when `accounts: true` in `private/settings.yaml` (the owner's
   setting). Then the Workday handler makes one account per company with a new password, kept in the
   macOS Keychain ("Job Finder: host") and listed in `private/accounts.yaml` (`accounts --show` prints
@@ -151,12 +165,86 @@ at Review. Details: `skills/ats-platforms/`. To add one, see `platforms/README.m
   dates are spinbuttons (focus, then type). Clear what Workday guessed from the resume.
 - Review is the last page (no fields): read it all before Submit; Workday submits only approved
   applications (`act APP approve`). Uploads persist in drafts: keep one copy.
+- Some sites show "Sign in with Apple / Google / email" first (`SignInWithEmailButton`): press it to
+  reach the usual form. New accounts often need the emailed verification link before signing in works.
+- Self Identify (CC-305) shows the disability answers as three separate checkboxes: tick only the one
+  that matches `disability` (a string answer like "No" would tick every box). Its Date
+  (`dateSignedOn-dateSection*`) is today.
+- A list that stays open after a pick covers the next field: press Escape. A pick counts as done when
+  the field shows the answer, even if the click itself reported a failure.
+
+## Lessons from the night run (2026-11-04)
+
+- Greenhouse asked for an emailed security code after almost every Submit, and Lever showed a CAPTCHA
+  after Submit. Both stay `needs_you` with the tab open for the owner.
+- SmartRecruiters forms open after an "I'm interested" button; SmartRecruiters can also show a
+  "slide right" bot check: that is the owner's.
+- **One browser profile only** (`private/browser-profile`; the owner's rule, 2026-11-04). Don't copy it to
+  run a second `apply` in parallel: sign-ins made in a copy are lost to the main profile, and parallel
+  Submits are the bursts that set off Greenhouse's emailed codes. `apply` keeps watching the queue in its
+  one browser (jobs queued later open there within 15 s; it ends when he closes the window, `--once` when
+  the queue is empty) and refuses to start while another run is alive (`private/apply.pid`). (`JOBFINDER_PROFILE` still exists for tests and other computers.)
+  `JOBFINDER_DUMP` must be an existing folder.
+- **Ashby ignores an automated Submit** (Mercor, Amplify, Base Power): its hidden reCAPTCHA scores the browser,
+  and the click does nothing, with no error and no thank-you. Ashby is fill-only now (`sites.py`, registry
+  `automation: fill`): the run fills it, keeps the tab open and asks the owner to press Submit. Never try to
+  get past the bot check. Ashby's "Autofill from resume" upload redraws the whole form: the engine skips it.
+- **CAPTCHA after Submit:** the tab closes and the application says "apply yourself at URL" (the owner is often
+  away; `keep_captcha_tabs: true` keeps it open).
+- Company-site Greenhouse links (`careers.withwaymo.com/jobs?gh_jid=…`) draw their own copy of the form: `queue`
+  finds the Greenhouse board and applies through `job-boards.greenhouse.io/embed/job_app`.
+- Emailed codes: the run waits `code_wait_minutes` on the code page; the agent must be watching (a Monitor over
+  `applications`) and hand the code over with `code APP CODE` within that time, or the application locks.
+- `apply` runs for hours: it reloads the answer rules before each form, but driver or runner changes need a
+  restart between forms (no application `running`).
+- Read the posting before queuing: some data internships say "Sponsorship: Not Available" or ask for
+  juniors/seniors only.
+- **Workday verification links** (2026-11-06): a new account can't sign in until its "Verify your candidate account"
+  link is opened, and the link expires after 24 hours. On "Verify your account before you sign in", the run presses
+  **Resend Account Verification** (`informationalBlurbButton`), reports `needs_you` "…new verification link. Waiting N
+  min" and waits `code_wait_minutes` (at least 5) for `python -m jobfinder code APP LINK`. Only a `https://{that
+  host}/…/activate/…` link is accepted; the run opens it, goes back to the posting and signs in. The agent (when the
+  owner allows it) reads only that company's Workday sender (`{tenant}@otp.workday.com` and the like, newer than the
+  resend) and takes the full link from the mail body (the preview cuts it). A mail rule may file these out of the Inbox.
+- Lever reads the resume a few seconds after the upload ("Analyzing resume…") and then writes its guesses over the
+  form (an old address as Current location): the runner waits for that to finish before filling. Lever's location box
+  only keeps a value picked from its list (`.dropdown-location`); the driver types the city and picks it.
+- The database is in WAL mode: the dashboard's long reads no longer lock the apply run out.
+- **"Sent? Check" without a Submit click** (2026-11-06, John Burns on Paycor, likely State Street on Workday): the run
+  marks `submitting` just before it clicks; when the Submit button wasn't found, nothing was clicked but the lock stayed.
+  Now `store.unpress` takes the lock back and the application is `needs_you` "Submit button wasn't found". A thank-you
+  email (Workday's comes within a minute) is the test for older ones; saying they didn't go through stays the owner's.
+- Workday navigates after Submit: a page read that fails meanwhile is retried (it used to end as "Sent? Check" while the
+  thank-you page loaded). Any unclear Submit now saves `page_note` (URL and page text) and
+  `private/output/after-submit/APP.html|png`.
+- Workday's skills box ("Type to Add Skills") takes one strict pick per skill from `skills:` in the profile
+  (`_pick_skills`: the name, "Name (…)", or "Name" plus only Python/Library: "Python Numpy", never "Maya Python"),
+  then removes every other chip: Workday keeps a draft, and an earlier buggy try had left 15 junk skills in it.
+  Workday draws that section late ("Loading"): `fill_page` waits for Loading placeholders before it reads a page,
+  or the section is skipped and the draft's leftovers are sent. `JOBFINDER_DEBUG=1` logs picks and swallowed fill
+  errors; `JOBFINDER_DUMP=folder` saves each page.
+- Work authorization: the owner's rule is Yes (CPT now, OPT after); "Yes, with restrictions (visa…)" when a form offers
+  it, never "Yes, with company sponsorship" or a citizen choice. "If yes, what kind?" (CPT/OPT/…) = CPT for internships,
+  OPT for full-time. "major life activities" (disability forms) is not a field-of-study question.
+- **Workday My Experience can start empty** (State Street: "Add" buttons, no rows): `Workday.prepare_page` adds one
+  row per job / school in profile.yaml before the page is read. Before Submit, `Workday.review_issues` reads Review and
+  stops the application (`needs_you`, nothing sent) when Education or Work Experience says "No Response" or a skill
+  isn't on the resume. Earlier Workday applications (HPE, GlobalFoundries, Danaher, Zekelman, Constellation, Dow Jones,
+  Arch, Zillow, State Street Index Strategy) went out without these checks; State Street's went with no education and
+  junk skills. Field-of-study pick lists (wdprompt) can still pick the wrong option on a second education row
+  ("Economics" clicked, "Actuarial Science" shown): unsolved, the Review check is the guard.
+- `act APP approve` while the run has the form open only marks it approved (the run reads it before Review); `retry`
+  then is refused. Count a company's earlier applications (submitted ones too) before picking: two per company.
 
 ## Checking your work
 
-`python -m pytest -q` (all 22 must pass), `python -m jobfinder dashboard` and open the file at
+`python -m pytest -q` (all 53 must pass), `python -m jobfinder dashboard` and open the file at
 desktop and phone width (no console errors, no sideways scroll), and `python -m jobfinder platform
 URL` on a few real links. After editing the registry: `python scripts/build_platform_refs.py`.
+
+Resume fit is versioned too: bump `VERSION` in `fit.py` when its rules change and keep
+`skills/job-triage/references/resume-fit.md` in step; `jobs`, `fit` and `dashboard` rescore stale jobs
+(about 35 s for 94k jobs, on every core). `fit --build` after the resume changes (`private/files/resume.txt`).
 
 Classification is versioned: bump `CLASS_VERSION` in `classify.py` when the rules change; `find`,
 `jobs` and `dashboard` reclassify stale rows (about 10 s for 27k jobs). Importing H-1B data marks

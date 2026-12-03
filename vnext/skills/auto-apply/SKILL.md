@@ -9,7 +9,8 @@ description: Apply to jobs with the jobfinder toolkit in a real browser (Playwri
 python -m jobfinder status                  # what's where
 python -m jobfinder queue JOB_ID JOB_ID ... # queued, checked first (settings: check_first)
 python -m jobfinder queue --saved           # everything on the owner's To apply list not queued yet
-python -m jobfinder apply --limit 10        # runs the queue in a visible browser
+python -m jobfinder apply                   # one visible browser that keeps watching the queue (run it in the
+                                            # background; close the window to stop; --once ends when empty)
 python -m jobfinder send-ready              # send every checked, complete application
 python -m jobfinder act APP_ID ACTION       # approve | send | retry | cancel | remove | submitted | reopen
 python -m jobfinder letters [--show JOB]    # applications waiting for a cover letter / that job's description
@@ -38,8 +39,10 @@ python -m jobfinder dashboard               # private/output/dashboard.html
 2. **Queue.** `queue` refuses LinkedIn/Indeed/Handshake-only links (apply there yourself), skips
    video or email-only postings and manual platforms (`--force` only on the owner's word), and
    rewrites Greenhouse/Lever/Ashby links to their form pages.
-3. **Check first.** `apply` fills each form without Submit: complete ones become `ready`, the rest
-   `needs_you` with the exact questions.
+3. **Check first** (the default): `apply` fills each form without Submit: complete ones become
+   `ready`, the rest `needs_you` with the exact questions. When the owner says **"auto apply"**,
+   skip this round: `queue ID... --send`, then `apply` fills and submits in one pass (forms still stop
+   on missing or uncertain answers; Workday still waits at Review for his OK).
 4. **Answer once** (`application-answers`): save facts with `answer`, ask the owner the rest in one
    message, then `act APP_ID retry`.
    **Cover letters:** a form that needs one stops as `needs_you` with "Write a cover letter for this
@@ -47,7 +50,13 @@ python -m jobfinder dashboard               # private/output/dashboard.html
    `cover-letter-writer` skill, save it to a file, and run `letter JOB_ID FILE.md`. That builds
    `private/files/cover-letter-{JOB_ID}.pdf` and puts the application back in the queue; the next
    `apply` attaches it. Don't wait for the owner unless he asked to see letters first.
-5. **Send.** `send-ready` puts ready ones back in the queue to submit; run `apply` again.
+5. **Send.** `send-ready` puts ready ones back in the queue to submit; the running `apply` takes them.
+
+**One browser, one run.** Start `apply` once, in the background. It keeps the browser open (the
+owner's single profile, `private/browser-profile`) and takes every application queued later within
+15 s, each in a new tab beside the tabs waiting for him; it prints each result as it finishes. Don't
+start a second `apply` (it refuses while one runs) and never copy the browser profile. Follow progress
+with `status`; the run ends when he closes the window.
 6. **Report** by status (below). The dashboard shows the same.
 
 ## Statuses
@@ -75,6 +84,8 @@ If Workday emails a verification link, the application stops as needs_you: he cl
 
 ## The owner's, never yours
 Accounts and passwords unless `accounts: true`, sign-ins on other sites (Taleo, iCIMS...), CAPTCHAs,
-emailed codes and verification links, consent boxes unless `consent: true`, changing
+emailed codes (unless `email_codes: true`: then read the code from his Outlook, only the
+application system's mail for that company since Submit, and pass it with `code APP CODE`),
+verification links, consent boxes unless `consent: true`, changing
 `submit`/`consent`/`accounts`, approving held answers without his yes, `reopen`. Leave the window
 open and tell him what to do there.

@@ -27,7 +27,7 @@ Generated from `platforms/registry.json`. automation: full = fill and submit by 
 | rippling | Rippling Recruiting | hcm-payroll | full | documented | json-get | none |
 | greenhouse | Greenhouse | ats-mid | full | verified | json-get | none |
 | lever | Lever | ats-mid | full | verified | json-get | none |
-| ashby | Ashby | ats-mid | full | verified | json-get | none |
+| ashby | Ashby | ats-mid | fill | verified | json-get | none |
 | smartrecruiters | SmartRecruiters | ats-mid | fill | verified | json-get | none |
 | jobvite | Jobvite | ats-mid | full | pattern | html | none |
 | workable | Workable | ats-mid | full | documented | json-post | none |

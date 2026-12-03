@@ -96,6 +96,21 @@ def workday(host: str, tenant: str, site: str, company: str = "", search: str = 
     return out
 
 
+def description(url: str) -> Optional[str]:
+    """A posting's full text, for feeds whose job lists leave it out (Workday, SmartRecruiters). None when it can't be read."""
+    m = re.match(r"https://([\w.-]+\.myworkdayjobs\.com)/(?:[a-z]{2}-[A-Z]{2}/)?([\w-]+)(/job/.+)$", url or "")
+    if m:
+        host, site, path = m.groups()
+        d = _get(f"https://{host}/wday/cxs/{host.split('.')[0]}/{site}{path}", timeout=15)
+        return text_of((d.get("jobPostingInfo") or {}).get("jobDescription")) if isinstance(d, dict) else None
+    m = re.match(r"https://jobs\.smartrecruiters\.com/([\w.-]+)/(\d+)", url or "")
+    if m:
+        d = _get(f"https://api.smartrecruiters.com/v1/companies/{m.group(1)}/postings/{m.group(2)}", timeout=15)
+        secs = ((d.get("jobAd") or {}).get("sections") or {}) if isinstance(d, dict) else {}
+        return "\n\n".join(f"{v.get('title') or k}\n{text_of(v.get('text'))}" for k, v in secs.items() if v.get("text")) or None
+    return None
+
+
 def workable(account: str, company: str = "") -> list[dict]:
     d = _get(f"https://apply.workable.com/api/v3/accounts/{urllib.parse.quote(account)}/jobs", {"query": "", "location": [], "department": [], "worktype": [], "remote": []})
     return [P("workable", url=f"https://apply.workable.com/{account}/j/{j['shortcode']}/", title=j.get("title"), company=company or account,

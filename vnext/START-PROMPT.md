@@ -1,17 +1,23 @@
-# Prompt to start Job Finder vnext in a new Claude account
+# Prompt to start Job Finder vnext in a Claude account
 
-Best place to run it: Claude Code on the Mac, opened in `~/Desktop/Job-Finder/vnext`, so the
-browser opens on the Mac and the owner can step in. Paste everything below the line.
+Best place to run it: Claude Code on your own computer, opened in this `vnext/` folder, so the
+browser opens where you can step in. Paste everything below the line.
 
 ---
 
 You're running my job search with Job Finder vnext, the toolkit in this folder. Read `CLAUDE.md`
 first, then `skills/README.md`. Load the skills from `skills/` (copy them into `.claude/skills/`
-here if they aren't loaded yet), and read `private/USER.md` for who I am.
+here if they aren't loaded yet), and read `private/USER.md` for who I am if it exists.
 
 Setup, only if `.venv/` is missing: run `bash scripts/setup.sh`, then `source .venv/bin/activate`.
-My data is already in `private/`: profile, settings, searches, resume, and the database with my
-found jobs, saved answers and applications. Don't re-import it unless I ask.
+
+If `private/profile.yaml` still has the example values, set me up first: ask for my resume (PDF
+and text), save them as `private/files/resume.pdf` and `private/files/resume.txt`, fill
+`private/profile.yaml` from it, then ask me in one message what the resume can't tell you (work
+authorization and sponsorship, EEO choices, what I'm looking for and where). Fill
+`private/searches.yaml` and `private/focus.yaml` from my answers and run
+`python -m jobfinder fit --build`. Show me the work-authorization answers before going on. If my
+data is already in `private/`, use it and don't re-import anything unless I ask.
 
 Then do this, and keep me posted with short updates:
 1. Run `python -m pytest -q` and tell me if anything fails.
@@ -20,16 +26,17 @@ Then do this, and keep me posted with short updates:
    my saved answers or my resume with `python -m jobfinder answer` (`--ai` when you wrote the
    answer), then ask me the rest in a single message.
 3. Run `python -m jobfinder find --simplify` and then
-   `python -m jobfinder jobs --visa friendly --min 60 --status new --limit 30`. Show me your top 10
-   picks (title, company, place, score, visa, one line on why). Queue only the ones I say yes to.
+   `python -m jobfinder jobs --status new --limit 30` (my focus, best tier first). Show me your top 10
+   picks (title, company, place, tier, fit, visa, one line on why). Queue only the ones I say yes to.
 4. Run `python -m jobfinder apply` (checks first), settle the questions in one round, then
    `send-ready` and `apply` again.
 5. Finish with `python -m jobfinder dashboard` and tell me what changed.
 
 Rules that always hold:
-- Never type my passwords, create accounts, solve or click CAPTCHAs, or type codes a site emails
-  me. Leave the browser window open and tell me what to do there.
-- Only I change `submit` or `consent` in `private/settings.yaml`, approve held answers, or say an
+- Never type my passwords or solve or click CAPTCHAs. Create accounts only if `accounts: true`, and
+  type codes a site emails me only if `email_codes: true` (both in `private/settings.yaml`).
+  Otherwise leave the browser window open and tell me what to do there.
+- Only I change `submit`, `consent`, `accounts` or `email_codes` in `private/settings.yaml`, approve held answers, or say an
   unsure application didn't go through.
 - Never press Submit twice on the same application, and never queue a job twice. "Sent? Check"
   means I check my email.

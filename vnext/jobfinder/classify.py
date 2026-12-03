@@ -17,11 +17,15 @@ CITIZEN = [re.compile(x, re.I) for x in [
 ]]
 NO_SPONSOR = [re.compile(x, re.I) for x in [
     rf"\b{NEG}\s+(?:currently\s+|presently\s+)?(?:be\s+able\s+to\s+)?sponsor",
-    rf"\b{NEG}\s+(?:currently\s+)?(?:be\s+able\s+to\s+)?(?:provide|offer|support|consider|accommodate)\w*\s+(?:any\s+)?(?:[\w-]+\s+){{0,3}}(?:sponsorship|visas?)",
+    rf"\b{NEG}\s+(?:currently\s+)?(?:be\s+able\s+to\s+|be\s+)?(?:provid|offer|support|consider|accommodat)\w*\s+(?:any\s+)?(?:[\w-]+\s+){{0,3}}(?:sponsorship|visas?)",
     r"\bwithout\s+(?:current\s+or\s+future\s+|requiring\s+|needing\s+)?(?:employer\s+|visa\s+|immigration\s+)?sponsorship",
     r"\bno\s+(?:visa\s+|h-?1b\s+|immigration\s+|employment\s+)?sponsorship\b",
     r"\bsponsorship\s+(?:is\s+|will\s+)?not\s+(?:be\s+)?(?:available|provided|offered|possible)",
     r"\bus work authorization required\b",
+    r"\bnot\s+eligible\s+for\s+(?:[\w-]+\s+){0,3}(?:visa\s+|immigration\s+)?sponsorship",
+    r"\bwithout\s+(?:the\s+|a\s+|any\s+)?(?:need|needing|requiring|requirement|necessity)\s+(?:of\s+|for\s+)?(?:[\w-]+\s+){0,4}sponsorship",
+    r"\bwithout\s+(?:any\s+)?(?:limitation|restriction)s?\s+or\s+(?:[\w-]+\s+)?sponsorship",
+    r"\b(?:does|do|will)\s+not\s+(?:require|need)\s+(?:[\w-]+\s+){0,3}sponsorship\s+now\s+or\s+in\s+the\s+future",
 ]]
 SPONSORS = [re.compile(x, re.I) for x in [
     r"\b(?:visa|h-?1b|immigration|employment)\s+sponsorship\s+(?:is\s+|will\s+be\s+)?(?:available|offered|provided|possible|supported)",
@@ -101,7 +105,7 @@ def state(location: str) -> Optional[str]:
 
 # ------------------------------------------------- industry, role type, company (ported from v1)
 
-CLASS_VERSION = 2  # bump when the rules below change: stored jobs are classified again
+CLASS_VERSION = 4  # bump when the rules below change: stored jobs are classified again
 
 SUFFIXES = {"inc", "incorporated", "llc", "llp", "lp", "ltd", "limited", "corp", "corporation", "co", "company", "plc", "pllc",
             "pc", "pa", "sa", "ag", "gmbh", "bv", "nv", "the", "and", "group", "holdings", "holding"}

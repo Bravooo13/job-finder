@@ -28,7 +28,7 @@ input[type=search] { flex:1; min-width:180px; } select { max-width:100%; }
 .wrap { overflow-x:auto; position:relative; }
 a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
 .chip { display:inline-block; padding:1px 8px; border-radius:999px; background:var(--chip); font-size:12px; white-space:nowrap; }
-.good { color:var(--good); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+.good { color:var(--good); } .warn { color:var(--warn); } .bad { color:var(--bad); } .chip.muted { color:var(--muted); }
 ul.needs { margin:4px 0 0; padding-left:18px; color:var(--bad); font-size:13px; }
 .empty { color:var(--muted); padding:16px 0; text-align:center; }
 @media (max-width:640px) { .hide-sm { display:none; } }
@@ -75,6 +75,7 @@ body:not(.live) .live-only { display:none; }
 .seg button { font:inherit; font-size:14px; color:var(--muted); background:var(--bg); border:0; padding:6px 14px; cursor:pointer; }
 .seg button + button { border-left:1px solid var(--line); }
 .seg button[aria-pressed="true"] { background:var(--card); color:var(--text); font-weight:600; }
+code.pw { font-size:14px; background:var(--chip); padding:2px 8px; border-radius:6px; letter-spacing:.02em; }
 .infogrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); gap:0 18px; }
 dl.info { display:grid; grid-template-columns:minmax(120px, 42%) 1fr; gap:6px 12px; margin:0; font-size:14px; }
 dl.info dt { color:var(--muted); } dl.info dd { margin:0; overflow-wrap:anywhere; } dl.info dd.unset { color:var(--muted); font-style:italic; }
@@ -94,6 +95,7 @@ dl.info dt { color:var(--muted); } dl.info dd { margin:0; overflow-wrap:anywhere
     <button role="tab" id="tab-applied" aria-controls="applied" aria-selected="false">Applied</button>
     <button role="tab" id="tab-map" aria-controls="map" aria-selected="false">Map</button>
     <button role="tab" id="tab-info" aria-controls="info" aria-selected="false">My info</button>
+    <button role="tab" id="tab-accounts" aria-controls="accounts" aria-selected="false">Accounts</button>
   </nav>
 
   <div role="tabpanel" id="overview" aria-labelledby="tab-overview">
@@ -110,7 +112,7 @@ dl.info dt { color:var(--muted); } dl.info dd { margin:0; overflow-wrap:anywhere
 
   <section class="card" aria-labelledby="top-h">
     <h2 id="top-h">Best new matches</h2>
-    <p class="muted" style="margin:-6px 0 10px">New, visa-friendly jobs with the highest match score.</p>
+    <p class="muted" style="margin:-6px 0 10px">New jobs in your focus, best tier first. Tier rates the company and the opportunity (reputation, pay, size, sponsorship, program); fit (0–100, A to D) is how well your resume meets the job.</p>
     <div class="wrap"><table class="table"><tbody id="top-jobs"></tbody></table></div>
     <p style="margin:10px 0 0"><button class="btn" type="button" id="top-all">See all found jobs</button></p>
   </section>
@@ -135,10 +137,13 @@ dl.info dt { color:var(--muted); } dl.info dd { margin:0; overflow-wrap:anywhere
       <select id="job-years" aria-label="Years of experience asked"><option value="">Any experience asked</option><option value="0">Doesn't ask for years</option><option value="1">Up to 1 year</option><option value="2">Up to 2 years</option><option value="3">Up to 3 years</option><option value="5">Up to 5 years</option></select>
       <label class="muted"><input type="checkbox" id="job-pay"> Shows pay</label>
       <select id="job-status" aria-label="Job status"><option value="">Any</option><option value="new">New</option><option value="saved">Saved</option><option value="applied">Applied</option></select>
-      <label class="muted">Min score <input type="number" id="job-min" min="0" max="100" value="0" style="width:70px"></label>
+      <select id="job-tier" aria-label="Which jobs"><option value="focus">In your focus</option><option value="1">Tier 1</option><option value="2">Tiers 1 and 2</option><option value="all">Everything found</option></select>
+      <label class="muted">Min fit <input type="number" id="job-minfit" min="0" max="100" value="0" style="width:70px"></label>
+      <label class="muted">Min match <input type="number" id="job-min" min="0" max="100" value="0" style="width:70px"></label>
+      <select id="job-sort" aria-label="Sort by"><option value="tier">Best tier first</option><option value="fit">Best resume fit first</option><option value="score">Best search match first</option><option value="new">Newest first</option></select>
       <input type="search" id="job-q" placeholder="Search title, company, place" aria-label="Search jobs">
     </div>
-    <div class="wrap"><table class="table"><thead><tr><th>Score</th><th>Job</th><th class="hide-sm">Where</th><th>Visa</th><th class="hide-sm">Industry</th><th class="live-only"><span class="sr">To apply</span></th></tr></thead><tbody id="jobs"></tbody></table></div>
+    <div class="wrap"><table class="table"><thead><tr><th title="Tier 1-3: the company and the opportunity (reputation, pay, size, sponsorship, program), not your fit">Tier</th><th title="Resume fit 0-100: how well your resume meets what the job asks for">Fit</th><th>Job</th><th class="hide-sm">Where</th><th>Visa</th><th class="hide-sm">Industry</th><th class="live-only"><span class="sr">To apply</span></th></tr></thead><tbody id="jobs"></tbody></table></div>
     <p class="muted" id="jobs-count"></p>
   </section>
 
@@ -150,7 +155,7 @@ dl.info dt { color:var(--muted); } dl.info dd { margin:0; overflow-wrap:anywhere
     <p class="muted" style="margin:-6px 0 10px">The jobs you picked. Tell Claude <b>"apply to my list"</b> to apply to the ones not in Auto apply yet, or <b>"pick ten Chicago jobs and apply"</b> to let it choose. Jobs leave this list once they're applied.</p>
     <p class="muted static-note" hidden style="margin:0 0 10px">To take jobs off with a click, open the dashboard with <code>python -m jobfinder serve</code>.</p>
     <p class="stats" id="list-stats"></p>
-    <div class="wrap"><table class="table"><thead><tr><th>Score</th><th>Job</th><th class="hide-sm">Where</th><th>Visa</th><th>Where it is</th><th class="live-only"><span class="sr">Remove</span></th></tr></thead><tbody id="list-jobs"></tbody></table></div>
+    <div class="wrap"><table class="table"><thead><tr><th title="Tier 1-3: the company and the opportunity (reputation, pay, size, sponsorship, program), not your fit">Tier</th><th title="Resume fit 0-100: how well your resume meets what the job asks for">Fit</th><th>Job</th><th class="hide-sm">Where</th><th>Visa</th><th>Where it is</th><th class="live-only"><span class="sr">Remove</span></th></tr></thead><tbody id="list-jobs"></tbody></table></div>
   </section>
   </div>
 
@@ -218,6 +223,15 @@ dl.info dt { color:var(--muted); } dl.info dd { margin:0; overflow-wrap:anywhere
   <section class="card"><h2>Your own questions and answers</h2><p class="muted" style="margin:-6px 0 10px">From <code>custom</code> in profile.yaml, and answers saved for every form.</p><div id="info-saved"></div></section>
   <section class="card"><h2>Files</h2><p class="muted" style="margin:-6px 0 10px">In private/files: attached to forms that ask for them.</p><div id="info-files"></div></section>
   </div>
+
+  <div role="tabpanel" id="accounts" aria-labelledby="tab-accounts" hidden>
+  <section class="card" aria-labelledby="acct-h">
+    <h2 id="acct-h">Job-site accounts</h2>
+    <p class="muted" style="margin:-6px 0 6px">Accounts Job Finder made for you on Workday and similar sites, one password per site. <span id="acct-count"></span></p>
+    <p class="muted" style="margin:0 0 10px">Passwords are kept in your Mac's Keychain (Keychain Access → search "Job Finder"), never in this page's file. <span class="static-note" hidden>To see them here, open the dashboard with <code>python -m jobfinder serve</code>, or run <code>python -m jobfinder accounts --show</code>.</span></p>
+    <div class="wrap"><table class="table"><thead><tr><th>Company</th><th>Email</th><th>Status</th><th class="hide-sm">Made</th><th>Password</th></tr></thead><tbody id="acct-rows"></tbody></table></div>
+  </section>
+  </div>
 </main>
 <script>
 const DATA = /*__DATA__*/null;
@@ -227,6 +241,19 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const ago = (t) => { if (!t) return ""; const s = (Date.now() / 1000 - t); return s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
 const tone = { submitted: "good", ready: "good", needs_you: "bad", unsure: "warn", held: "warn", failed: "bad" };
 const visaTone = { sponsors: "good", opt_cpt: "good", no_sponsorship: "bad", citizens_only: "bad" };
+// Resume fit (jobfinder/fit.py; the standard is skills/job-triage/references/resume-fit.md)
+const fitTone = { A: "good", C: "warn", D: "muted" };
+const fitCell = (j) => j.fit == null ? `<td></td>` : `<td style="font-variant-numeric:tabular-nums;white-space:nowrap" title="${esc(j.fd ? `${j.fd.l} · ${D.tracks[j.fd.t] || ""} · judged by ${j.fd.b}` : "")}"><b>${j.fit}</b> <span class="chip ${fitTone[j.fd?.g] || ""}">${esc(j.fd?.g || "")}</span><div class="note">match ${j.score ?? 0}</div></td>`;
+const fitNote = (j) => { const f = j.fd; if (!f) return ""; const bits = [];
+  if (f.has.length) bits.push(`Has ${f.has.join(", ")}`);
+  if (f.miss.length) bits.push(`missing ${f.miss.join(", ")}`);
+  if (f.b === "title") bits.push("no description yet");
+  return (bits.length ? `<div class="note">${esc(bits.join(" · "))}</div>` : "") + (f.gaps.length ? `<div class="note warn">${esc(f.gaps.join(" · "))}</div>` : ""); };
+const tierTone = { 1: "good", 3: "muted" };
+const tierCell = (j) => `<td style="white-space:nowrap" title="${esc(j.td ? [`${j.tier_points} points`, ...(j.td.why || []), j.td.held || ""].filter(Boolean).join(" · ") : j.out_reason ? `Out of your focus: ${j.out_reason}` : "")}">${j.tier ? `<span class="chip ${tierTone[j.tier] || ""}">Tier ${j.tier}</span><div class="note">${j.tier_points} pts</div>` : `<span class="note">${j.out_reason ? "out of focus" : ""}</span>`}</td>`;
+const tierNote = (j) => j.td && j.td.why?.length ? `<div class="note">${esc(j.td.why.join(" · "))}</div>` : "";
+const byTier = (a, b) => (a.tier || 9) - (b.tier || 9) || (b.tier_points || 0) - (a.tier_points || 0) || (b.fit ?? -1) - (a.fit ?? -1);
+const bySort = (k) => k === "tier" ? byTier : k === "new" ? (a, b) => postedAt(b) - postedAt(a) : k === "score" ? (a, b) => (b.score || 0) - (a.score || 0) || (b.fit || 0) - (a.fit || 0) : (a, b) => (b.fit ?? -1) - (a.fit ?? -1) || (b.score || 0) - (a.score || 0);
 const visaLabel = { sponsors: "Sponsors", opt_cpt: "OPT/CPT OK", unknown: "Not stated", no_sponsorship: "No sponsorship", citizens_only: "Citizens only" };
 const RED = ["no_sponsorship", "citizens_only"];
 const visaOk = (j, v) => !v || (v === "friendly" ? ["sponsors", "opt_cpt", "unknown"].includes(j.visa) : v === "h1b" ? Boolean(j.h1b) && !RED.includes(j.visa) : j.visa === v);
@@ -287,18 +314,18 @@ drawTiles();
 
 // ----- To apply tab -----
 function drawList() {
-  const rows = TO_APPLY().sort((a, b) => (b.score || 0) - (a.score || 0));
+  const rows = TO_APPLY().sort(byTier);
   const waiting = rows.filter((j) => !appByJobAny[j.id]).length;
   $("tab-toapply").textContent = `To apply (${rows.length})`;
   $("list-stats").innerHTML = `<span><b>${rows.length}</b> on your list</span><span><b>${waiting}</b> not in Auto apply yet</span><span><b>${rows.length - waiting}</b> already in Auto apply</span>`;
   $("list-jobs").innerHTML = rows.map((j) => { const a = appByJobAny[j.id]; return `<tr>
-    <td style="font-variant-numeric:tabular-nums">${j.score ?? ""}</td>
-    <td><a href="${esc(j.url)}" target="_blank" rel="noreferrer">${esc(j.title)}</a><div class="muted">${esc(j.company)}</div></td>
+    ${tierCell(j)}${fitCell(j)}
+    <td><a href="${esc(j.url)}" target="_blank" rel="noreferrer">${esc(j.title)}</a><div class="muted">${esc(j.company)}</div>${tierNote(j)}${fitNote(j)}</td>
     <td class="hide-sm">${esc(j.location || "")}</td>
     <td><span class="chip ${visaTone[j.visa] || ""}" title="${esc(j.visa_note || "")}">${esc(visaLabel[j.visa] || "Not stated")}</span>${h1bBadge(j)}</td>
     <td>${a ? `<span class="chip ${tone[a.status] || ""}">${esc(D.labels[a.status] || a.status)}</span>` : `<span class="chip">Not queued yet</span>`}</td>
     <td class="live-only">${D.live ? `<button class="btn sm" type="button" data-list="${j.id}" data-on="0">Remove</button>` : ""}</td></tr>`; }).join("")
-    || `<tr><td colspan="6" class="empty">Your list is empty. Add jobs from Found jobs, tell Claude which ones, or let it pick.</td></tr>`;
+    || `<tr><td colspan="7" class="empty">Your list is empty. Add jobs from Found jobs, tell Claude which ones, or let it pick.</td></tr>`;
 }
 
 for (const [k, v] of Object.entries(D.labels)) if (count(k)) $("app-status").insertAdjacentHTML("beforeend", `<option value="${k}">${esc(v)} (${count(k)})</option>`);
@@ -315,21 +342,24 @@ function drawJobs() {
   const visa = $("job-visa").value, st = $("job-status").value, min = Number($("job-min").value) || 0, q = $("job-q").value.toLowerCase();
   const ind = $("job-industry").value, role = $("job-role").value, type = $("job-type").value, work = $("job-work").value;
   const posted = Number($("job-posted").value) || 0, yrs = $("job-years").value, pay = $("job-pay").checked, since = Date.now() - posted * 86400000;
+  const minFit = Number($("job-minfit").value) || 0, which = $("job-tier").value;
   const rows = D.jobs.filter((j) => (!st || j.status === st) && (j.score || 0) >= min && (!q || `${j.title} ${j.company} ${j.location}`.toLowerCase().includes(q))
     && visaOk(j, visa) && (!ind || (j.industry || "other") === ind) && (!role || (j.role_type || "other") === role) && (!type || j.job_type === type)
     && (!work || j.workplace === work || (work === "remote" && j.remote)) && (!posted || postedAt(j) >= since)
-    && (yrs === "" || (yrs === "0" ? j.years == null : j.years == null || j.years <= Number(yrs))) && (!pay || j.pay));
+    && (yrs === "" || (yrs === "0" ? j.years == null : j.years == null || j.years <= Number(yrs))) && (!pay || j.pay) && (j.fit ?? 0) >= minFit
+    && (which === "all" || (which === "focus" ? j.focus : j.tier && j.tier <= Number(which))))
+    .sort(bySort($("job-sort").value));
   $("jobs").innerHTML = rows.slice(0, 400).map((j) => `<tr>
-    <td style="font-variant-numeric:tabular-nums">${j.score ?? ""}</td>
-    <td><a href="${esc(j.url)}" target="_blank" rel="noreferrer">${esc(j.title)}</a><div class="muted">${esc(j.company)}${j.status && j.status !== "new" ? ` · ${esc(j.status === "saved" ? "To apply" : TRACK[j.status] || j.status)}` : ""}${j.years ? ` · asks ${j.years}+ yrs` : ""}</div></td>
+    ${tierCell(j)}${fitCell(j)}
+    <td><a href="${esc(j.url)}" target="_blank" rel="noreferrer">${esc(j.title)}</a><div class="muted">${esc(j.company)}${j.status && j.status !== "new" ? ` · ${esc(j.status === "saved" ? "To apply" : TRACK[j.status] || j.status)}` : ""}${j.years ? ` · asks ${j.years}+ yrs` : ""}</div>${tierNote(j)}${fitNote(j)}</td>
     <td class="hide-sm">${esc(j.location || "")}${j.workplace ? ` <span class="chip">${esc(j.workplace)}</span>` : ""}${j.pay ? `<div class="note">${esc(j.pay)}</div>` : ""}</td>
     <td><span class="chip ${visaTone[j.visa] || ""}" title="${esc(j.visa_note || "")}">${esc(visaLabel[j.visa] || "Not stated")}</span>${h1bBadge(j)}</td>
     <td class="hide-sm muted">${esc(IND[j.industry] || "Other")}<div class="note">${esc(ROLES[j.role_type] || "")}</div></td>
-    <td class="live-only">${listBtn(j)}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">No jobs match.</td></tr>`;
+    <td class="live-only">${listBtn(j)}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">No jobs match.</td></tr>`;
   $("jobs-count").textContent = `${rows.length} of ${D.jobs.length} jobs${rows.length > 400 ? " (first 400 shown)" : ""}`;
 }
 ["app-status", "app-q"].forEach((id) => $(id).addEventListener("input", drawApps));
-["job-visa", "job-status", "job-min", "job-q", "job-industry", "job-role", "job-type", "job-work", "job-posted", "job-years", "job-pay"].forEach((id) => $(id).addEventListener("input", drawJobs));
+["job-visa", "job-status", "job-min", "job-minfit", "job-sort", "job-tier", "job-q", "job-industry", "job-role", "job-type", "job-work", "job-posted", "job-years", "job-pay"].forEach((id) => $(id).addEventListener("input", drawJobs));
 const actRow = (x) => `<tr><td class="muted" style="white-space:nowrap">${ago(x.at)}</td><td><span class="chip">${esc(x.who)}</span></td><td>${esc(x.title)}</td></tr>`;
 function drawActivity(all) {
   const rows = all ? D.activity : D.activity.slice(0, 8);
@@ -337,15 +367,15 @@ function drawActivity(all) {
   $("act-more")?.addEventListener("click", () => drawActivity(true));
 }
 drawActivity(false);
-const TOP = D.jobs.filter((j) => j.status === "new" && visaOk(j, "friendly")).sort((a, b) => (b.score || 0) - (a.score || 0) || postedAt(b) - postedAt(a)).slice(0, 6);
-$("top-jobs").innerHTML = TOP.map((j) => `<tr><td style="font-variant-numeric:tabular-nums;width:40px">${j.score ?? ""}</td>
-  <td><a href="${esc(j.url)}" target="_blank" rel="noreferrer">${esc(j.title)}</a><div class="muted">${esc(j.company)} · ${esc(j.location || "")}</div></td>
-  <td class="hide-sm"><span class="chip ${visaTone[j.visa] || ""}">${esc(visaLabel[j.visa] || "Not stated")}</span>${h1bBadge(j)}</td></tr>`).join("") || `<tr><td class="empty">No new visa-friendly jobs. Run find.</td></tr>`;
-$("top-all").addEventListener("click", () => goFound(() => { $("job-status").value = "new"; $("job-visa").value = "friendly"; }));
+const TOP = D.jobs.filter((j) => j.status === "new" && j.tier).sort(byTier).slice(0, 8);
+$("top-jobs").innerHTML = TOP.map((j) => `<tr>${tierCell(j)}${fitCell(j)}
+  <td><a href="${esc(j.url)}" target="_blank" rel="noreferrer">${esc(j.title)}</a><div class="muted">${esc(j.company)} · ${esc(j.location || "")}</div>${tierNote(j)}${fitNote(j)}</td>
+  <td class="hide-sm"><span class="chip ${visaTone[j.visa] || ""}">${esc(visaLabel[j.visa] || "Not stated")}</span>${h1bBadge(j)}</td></tr>`).join("") || `<tr><td class="empty">No new jobs in your focus. Run find, or widen private/focus.yaml.</td></tr>`;
+$("top-all").addEventListener("click", () => goFound(() => { $("job-status").value = "new"; $("job-tier").value = "focus"; }));
 drawApps(); drawJobs(); drawList();
 
 // ----- Tabs (the address keeps the tab: #applied, #map) -----
-const TABS = ["overview", "found", "toapply", "applied", "map", "info"];
+const TABS = ["overview", "found", "toapply", "applied", "map", "info", "accounts"];
 function showTab(name, push) {
   if (!TABS.includes(name)) name = "overview";
   for (const t of TABS) { $(t).hidden = t !== name; $(`tab-${t}`).setAttribute("aria-selected", String(t === name)); }
@@ -576,6 +606,36 @@ $("map-clear").addEventListener("click", () => { mapSel = null; drawMap(); });
   const name = (f) => f === "resume.pdf" ? "Resume" : f === "transcript.pdf" ? "Transcript" : /^cover-letter-(.+)\.pdf$/.test(f) ? `Cover letter: ${(jobById[f.slice(13, -4)] || {}).company || f.slice(13, -4)}` : f;
   const files = I.files.filter((f) => !f.endsWith(".md"));
   $("info-files").innerHTML = files.length ? `<table class="table"><tbody>${files.map((f) => `<tr><td>${esc(name(f))}</td><td class="muted">${esc(f)}</td></tr>`).join("")}</tbody></table>` : `<p class="empty">No files yet: put your resume at private/files/resume.pdf.</p>`;
+})();
+// ----- Accounts (job-site accounts Job Finder made; passwords stay in the Keychain until you click) -----
+(function accountsTab() {
+  const rows = D.accounts || [];
+  const label = { ready: ["Works", "good"], needs_email_check: ["Verify the email first", "warn"], creating: ["Not finished", "warn"], failed: ["Didn't work", "bad"] };
+  $("acct-count").textContent = rows.length ? `${rows.length} account${rows.length === 1 ? "" : "s"}` : "";
+  $("acct-rows").innerHTML = rows.map((r, i) => { const [l, tn] = label[r.status] || [r.status || "", ""]; return `<tr>
+    <td>${esc(r.company || "")}<div class="muted"><a href="https://${esc(r.host)}" target="_blank" rel="noreferrer">${esc(r.host)}</a></div></td>
+    <td>${esc(r.email || "")}</td>
+    <td><span class="chip ${tn}">${esc(l)}</span>${r.note ? `<div class="note">${esc(r.note)}</div>` : ""}</td>
+    <td class="hide-sm muted">${esc(r.created || "")}</td>
+    <td>${D.live ? `<span id="pw-${i}"></span> <button class="btn sm" type="button" data-pw="${i}" data-act="show">Show</button> <button class="btn sm" type="button" data-pw="${i}" data-act="copy">Copy</button>`
+      : `<span class="muted">In your Keychain</span>`}</td></tr>`; }).join("") || `<tr><td colspan="5" class="empty">No accounts yet. With <code>accounts: true</code> in settings.yaml, Job Finder makes one per Workday site when it applies.</td></tr>`;
+  async function password(i) {
+    const r = await fetch("/api/accounts/password", { method: "POST", headers: { "Content-Type": "application/json", "X-Job-Finder-Token": D.token }, body: JSON.stringify({ host: rows[i].host }) });
+    const out = await r.json(); if (!r.ok) throw new Error(out.error || r.status); return out.password;
+  }
+  $("acct-rows").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-pw]"); if (!b) return;
+    const i = Number(b.dataset.pw), slot = $(`pw-${i}`);
+    try {
+      if (b.dataset.act === "show") {
+        if (slot.textContent) { slot.textContent = ""; b.textContent = "Show"; return; }
+        slot.innerHTML = `<code class="pw">${esc(await password(i))}</code>`; b.textContent = "Hide";
+        setTimeout(() => { slot.textContent = ""; b.textContent = "Show"; }, 30000);  // hides itself after 30 s
+      } else {
+        await navigator.clipboard.writeText(await password(i)); b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500);
+      }
+    } catch (err) { alert(`Couldn't read it (${err.message}). Is \`python -m jobfinder serve\` running?`); }
+  });
 })();
 showTab(location.hash.slice(1));
 </script>

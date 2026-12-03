@@ -44,6 +44,16 @@ class Site:
 A = lambda x: f'[data-automation-id="{x}"]'  # noqa: E731
 
 
+def skill_matches(option: str, want: str) -> bool:
+    """A Workday skill option that means `want`: the name itself, "Name (…)", or the name plus only
+    "Python"/"Library" ("Python Numpy", "Pandas Python Library"); never "Maya Python" for Python."""
+    o, w = option.strip().lower(), want.strip().lower()
+    if o == w or o.startswith(w + " ("):
+        return True
+    words = re.findall(r"[a-z0-9+#.\-]+", o)
+    return w in words and set(words) - {w} <= {"python", "library"}
+
+
 class Workday(Site):
     """Workday: account per company, then 5-7 pages. Selectors are data-automation-id attributes.
 
@@ -53,6 +63,45 @@ class Workday(Site):
 
     def __init__(self):
         super().__init__("workday", max_pages=8, may_submit=False)
+
+    def prepare_page(self, d, prof: dict) -> None:
+        """My Experience: some employers' forms start Work Experience / Education empty behind "Add" (Workday only
+        makes rows when it read the resume). Add one row per job / school in profile.yaml, then the page is read."""
+        for sec, key in (("Work-Experience-section", "experience"), ("Education-section", "education")):
+            items = prof.get(key) or []
+            group = f'[role="group"][aria-labelledby="{sec}"]'
+            if not items or not d.exists(group + ' [data-automation-id="add-button"]'):
+                continue
+            have = d.js("""const g = document.querySelector(arguments[0]);
+              return g ? g.querySelectorAll('input, textarea, button[aria-haspopup="listbox"]').length : -1;""", group)
+            if have != 0:
+                continue
+            for _ in range(min(len(items), 6)):
+                if not d.click(group + ' [data-automation-id="add-button"]'):
+                    break
+                d.wait(1.2)
+
+    def review_issues(self, d, prof: dict) -> list[str]:
+        """Read Review before Submit: an empty Education / Work Experience while the profile has some, or a skill that
+        isn't on the resume (a draft can keep an earlier try's picks), stops the application for the owner."""
+        info = d.js("""const out = {};
+          for (const g of document.querySelectorAll('[role="group"][aria-labelledby]')) {
+            const h = g.querySelector('h4'); if (!h) continue;
+            const empty = [...g.children].some((c) => /^No Response$/i.test((c.textContent || '').trim()));
+            const items = [...g.querySelectorAll('ul[data-automation-id="skills"] li')].map((li) => li.textContent.trim());
+            out[h.textContent.trim()] = { empty, items };
+          }
+          return out;""") or {}
+        issues = []
+        if prof.get("education") and (info.get("Education") or {}).get("empty"):
+            issues.append("Education is empty on the Review page")
+        if prof.get("experience") and (info.get("Work Experience") or {}).get("empty"):
+            issues.append("Work Experience is empty on the Review page")
+        skills = [x.strip() for x in re.split(r"[;\n,]", prof.get("skills", "")) if x.strip()]
+        bad = [x for x in (info.get("Skills") or {}).get("items", []) if not any(skill_matches(x, s) for s in skills)]
+        if bad:
+            issues.append(f"Skills not on your resume: {', '.join(bad[:8])}")
+        return issues
 
     def press(self, d, auto_id: str) -> bool:
         """Workday covers many buttons with a transparent "click_filter" layer that takes the click."""
@@ -69,7 +118,14 @@ class Workday(Site):
         if not d.js("""const c = document.querySelector(`[data-automation-id="${arguments[0]}"]`); return Boolean(c && c.checked);""", auto_id):
             d.click(A(auto_id))
 
+    def _email_form(self, d) -> None:
+        """Some sites show "Sign in with Apple / Google / email" first: the email button opens the usual form."""
+        if d.exists(A("SignInWithEmailButton")) and not d.exists(A("signInSubmitButton")):
+            self.press(d, "SignInWithEmailButton")
+            d.wait(3)
+
     def _auth_form(self, d) -> bool:
+        self._email_form(d)
         return d.exists(A("signInSubmitButton")) or d.exists(A("createAccountSubmitButton")) or bool(d.probe().get("password"))
 
     def english(self, d) -> None:
@@ -99,17 +155,22 @@ class Workday(Site):
         if acct0 and acct0.get("status") in ("ready", "needs_email_check") and acct0.get("password") and d.exists(A("utilityButtonSignIn")):
             self.press(d, "utilityButtonSignIn")
             d.wait(3)
+            self._email_form(d)
             if d.exists(A("signInSubmitButton")):
                 d.type_into(A("email"), acct0["email"])
                 d.type_into(A("password"), acct0["password"])
                 self.press(d, "signInSubmitButton")
                 d.wait(7)
-                held = self._after_auth(d, urlparse(d.probe()["url"]).netloc, app.get("company") or "", acct0["email"], created=False)
+                held = self._after_auth(d, urlparse(d.probe()["url"]).netloc, app.get("company") or "", acct0["email"], created=False, app=app)
+                if held and held.get("retry"):
+                    return self.start(d, app, sett, prof)
                 if held:
                     return held
-        if d.exists(A("adventureButton")):
-            self.press(d, "adventureButton")
-            d.wait(3)
+        for start in ("adventureButton", "continueButton"):  # Apply, or "Continue Application" when a draft exists
+            if d.exists(A(start)):
+                self.press(d, start)
+                d.wait(3)
+                break
         for pick in ("applyManually", "autofillWithResume"):
             if d.exists(A(pick)):
                 self.press(d, pick)
@@ -150,19 +211,57 @@ class Workday(Site):
                     break
             if d.exists(A("signInSubmitButton")) and not d.exists(A("verifyPassword")) and not self.page_errors(d):
                 self._sign_in(d, email, acct["password"])  # made it: now sign in with it
-            return self._after_auth(d, host, company, email, created=True)
+            held = self._after_auth(d, host, company, email, created=True, app=app)
+            return self.start(d, app, sett, prof) if held and held.get("retry") else held
         if acct.get("status") == "needs_email_check" or not acct.get("password"):
             pass  # try signing in: the link may have been clicked since
         self._sign_in(d, acct["email"], acct.get("password") or "")
-        return self._after_auth(d, host, company, acct["email"], created=False)
+        held = self._after_auth(d, host, company, acct["email"], created=False, app=app)
+        return self.start(d, app, sett, prof) if held and held.get("retry") else held
 
-    def _after_auth(self, d, host: str, company: str, email: str, created: bool) -> Optional[dict]:
+    def _verify(self, d, app: dict, host: str, company: str, email: str, created: bool) -> bool:
+        """An unverified account: ask Workday for a fresh link (an old one expires after 24 hours), then wait
+        `code_wait_minutes` for the link to be handed over (`python -m jobfinder code APP LINK`: the owner, or
+        Claude reading only that company's Workday mail). Opens it in this browser. True = verified."""
+        import time
+
+        from .. import config, store
+
+        if not app.get("id"):
+            return False
+        if not created and d.exists(A("informationalBlurbButton")) and d.text_has(r"resend account verification"):
+            self.press(d, "informationalBlurbButton")  # "Resend Account Verification" -> "An email has been sent to you."
+            d.wait(3)
+        minutes = max(5.0, float(config.settings().get("code_wait_minutes", 10)))
+        store.report(app["id"], "needs_you", summary=f"{company}'s Workday emailed {email} a new verification link. Waiting {minutes:g} min for it: "
+                     f"tell Claude, or run `python -m jobfinder code {app['id']} LINK`.", needs=[f"The verification link {company}'s Workday emailed you"])
+        store.log("driver", "verify", f"{app.get('title')} at {company}: waiting for Workday's verification link")
+        end = time.time() + minutes * 60
+        while time.time() < end:
+            link = store.take_code(app["id"])
+            if link:
+                if urlparse(link).scheme != "https" or urlparse(link).netloc != host or "/activate/" not in link:
+                    store.log("driver", "verify", f"{company}: ignored a link that isn't {host}'s activation link")
+                    continue
+                d.open(link)
+                d.wait(6)
+                return True
+            if not d.idle(2):
+                return False
+        return False
+
+    def _after_auth(self, d, host: str, company: str, email: str, created: bool, app: Optional[dict] = None) -> Optional[dict]:
         from .. import accounts
 
         msgs = self.page_errors(d)
         body = " ".join(msgs) + " " + " ".join(d.texts('[role="alert"], [data-automation-id="errorMessage"], [data-automation-id="alertMessage"]'))
         if re.search(r"verif|confirm your (email|account)|check your (email|inbox)|activation", body, re.I) or (created and d.text_has(r"verify your (account|email)|verification (email|link)")):
             accounts.mark(host, "needs_email_check")
+            if app and not app.get("_verified") and self._verify(d, app, host, company, email, created):
+                app["_verified"] = True
+                d.open(app.get("url") or "")  # back to the posting: sign in with the now verified account
+                d.wait(4)
+                return {"retry": True}
             return {"summary": f"{company}'s Workday emailed {email} a link to verify the new account. Click it, then retry this application.",
                     "needs": [f"Click the verification link {company}'s Workday emailed you"]}
         if re.search(r"already (exists|in use|registered)|account with this email", body, re.I):
@@ -238,6 +337,25 @@ class StepForm(Site):
         return d.has_text_button(r"^(submit( application)?|apply|send application|finish)$")
 
 
+class SmartRecruiters(StepForm):
+    """The posting page has an "I'm interested" button (a link on some pages) that opens the form."""
+
+    def __init__(self):
+        super().__init__("smartrecruiters")
+
+    def start(self, d, app: dict, sett: dict, prof: dict) -> Optional[dict]:
+        if d.probe().get("fields"):
+            return None
+        tagged = d.js("""const b = [...document.querySelectorAll('a, button')].find((x) => /^\\s*i.?m interested\\s*$|^\\s*apply( now)?\\s*$/i.test(x.textContent) && x.getClientRects().length);
+          if (!b) return false;
+          document.querySelectorAll("[data-jf-press]").forEach((x) => x.removeAttribute("data-jf-press"));
+          b.setAttribute("data-jf-press", "1");
+          return true;""")
+        if tagged and d.click('[data-jf-press="1"]'):
+            d.wait(6)
+        return None
+
+
 class SignIn(StepForm):
     def needs_sign_in(self, d) -> bool:
         return bool(d.probe().get("password"))
@@ -245,7 +363,7 @@ class SignIn(StepForm):
 
 SITES = {
     "workday": Workday,
-    "smartrecruiters": lambda: StepForm("smartrecruiters"),
+    "smartrecruiters": SmartRecruiters,
     "oracle": lambda: StepForm("oracle", may_submit=False),
     "icims": lambda: SignIn("icims", may_submit=False),
     "taleo": lambda: SignIn("taleo", may_submit=False),
@@ -254,7 +372,11 @@ SITES = {
     "dayforce": lambda: SignIn("dayforce", may_submit=False),
     "adp": lambda: StepForm("adp", may_submit=False),
     "paycom": lambda: StepForm("paycom", may_submit=False),
+    # Ashby scores the browser with an invisible reCAPTCHA and quietly ignores an automated Submit (Mercor, Amplify,
+    # Base Power on 2026-11-04/05: no error, no thank-you). Fill it, leave the tab open, the owner presses Submit.
+    "ashby": lambda: Site("ashby", may_submit=False),
 }
+HANDOVER = {"ashby": "Filled. Ashby ignores an automated Submit (its hidden bot check): press Submit in the open tab, then tell Claude."}
 
 
 def for_platform(pid: str) -> Site:

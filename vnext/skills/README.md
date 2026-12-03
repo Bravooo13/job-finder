@@ -6,6 +6,7 @@ toolkit in this folder. They hold no personal data: the owner's facts live in `.
 | Skill | Use it to |
 | --- | --- |
 | `job-search/` | find jobs: company boards, public ATS feeds, Simplify lists, LinkedIn guest search, careers pages |
+| `job-discovery/` | find new company boards anywhere: web searches of the job systems, H-1B sponsors, name lists; learn and scan them |
 | `job-triage/` | score and sort found jobs, read visa signals, save or dismiss |
 | `resume-tailor/` | make a resume version for a field or one job, from the master resume |
 | `cover-letter-writer/` | write a cover letter in the owner's voice |

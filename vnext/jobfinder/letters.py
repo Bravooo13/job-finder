@@ -25,8 +25,9 @@ def waiting() -> list[dict[str, Any]]:
     return out
 
 
-def paths(job_id: str):
-    return config.FILES / f"cover-letter-{job_id}.md", config.FILES / f"cover-letter-{job_id}.pdf"
+def paths(job_id: str, kind: str = "cover-letter"):
+    """cover-letter-{job}.md/.pdf, or essay-{job}.md/.pdf: written answers a form wants as an attachment."""
+    return config.FILES / f"{kind}-{job_id}.md", config.FILES / f"{kind}-{job_id}.pdf"
 
 
 def _html(text: str, prof: dict) -> str:
@@ -43,10 +44,10 @@ def _html(text: str, prof: dict) -> str:
     <div class="date">{time.strftime("%B %-d, %Y")}</div>{body}</body></html>"""
 
 
-def build_pdf(job_id: str, text: str) -> str:
+def build_pdf(job_id: str, text: str, kind: str = "cover-letter") -> str:
     from playwright.sync_api import sync_playwright
 
-    md, pdf = paths(job_id)
+    md, pdf = paths(job_id, kind)
     config.FILES.mkdir(parents=True, exist_ok=True)
     md.write_text(text.strip() + "\n")
     with sync_playwright() as pw:

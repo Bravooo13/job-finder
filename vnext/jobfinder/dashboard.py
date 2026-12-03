@@ -4,10 +4,18 @@ from __future__ import annotations
 import json
 import time
 
-from . import classify, config, geo, platforms, store
+from . import classify, config, fit, geo, platforms, store
 
 JOB_KEYS = ("id", "title", "company", "location", "url", "apply_url", "platform", "score", "visa", "visa_note", "level", "state", "status", "posted_at",
-            "created_at", "updated_at", "industry", "role_type", "job_type", "workplace", "years", "pay")
+            "created_at", "updated_at", "industry", "role_type", "job_type", "workplace", "years", "pay", "fit", "focus", "tier", "tier_points", "out_reason")
+
+
+def _fit_brief(d) -> dict | None:
+    """What the page shows about a job's resume fit (jobfinder/fit.py): grade, role, what it has and lacks."""
+    if not d:
+        return None
+    return {"g": d.get("grade"), "l": d.get("label"), "t": d.get("track"), "b": d.get("basis"), "has": (d.get("matched") or [])[:5],
+            "miss": (d.get("missing_required") or d.get("missing") or [])[:4], "gaps": (d.get("gaps") or [])[:3]}
 
 
 # My info: profile.yaml shown by section (profile.yaml stays the source; the page only reads it).
@@ -46,10 +54,21 @@ def my_info() -> dict:
             "path": str(config.PRIVATE / "profile.yaml")}
 
 
+def _accounts() -> list[dict]:
+    """Job-site accounts Job Finder made (never the passwords: those stay in the Keychain; `serve` shows them on a click)."""
+    from . import accounts
+
+    return [{k: r.get(k) for k in ("host", "company", "email", "created", "status", "note")} for r in accounts.records()]
+
+
 def snapshot() -> dict:
-    store.reclassify()
+    store.refit()  # classifies first, then scores jobs against the resume where needed
     apps = store.applications(limit=2000)
     jobs = {j["id"]: j for j in store.jobs(limit=2000)}
+    # The best resume fits are in too, even when their search score is low (another field: quant, wealth management...).
+    jobs.update({j["id"]: j for j in store.jobs("status='new' and fit >= 50", order="fit desc, score desc", limit=2000) if j["id"] not in jobs})
+    # Every job in the owner's focus (private/focus.yaml), best tier first.
+    jobs.update({j["id"]: j for j in store.jobs("focus=1", order="tier, tier_points desc", limit=5000) if j["id"] not in jobs})
     # Jobs you saved, applied to or queued are always in, even outside the top 2,000.
     ids = [a["job_id"] for a in apps if a.get("job_id") and a["job_id"] not in jobs]
     if ids:
@@ -63,15 +82,16 @@ def snapshot() -> dict:
         for pl in p["places"]:
             places.setdefault(pl["label"], [pl["x"], pl["y"], pl["state"], int(pl["city"])])
         h = h1b.get(j.get("company_key") or "")
-        slim_jobs.append({**{k: j.get(k) for k in JOB_KEYS}, "pl": [pl["label"] for pl in p["places"]], "remote": p["remote"],
+        slim_jobs.append({**{k: j.get(k) for k in JOB_KEYS}, "fd": _fit_brief(j.get("fit_detail")),
+                          "td": {k: (j.get("tier_detail") or {}).get(k) for k in ("why", "held", "parts")} if j.get("tier") else None, "pl": [pl["label"] for pl in p["places"]], "remote": p["remote"],
                           "h1b": [h["total_approvals"], h["fiscal_year"], h["name"]] if h else None})
     slim_apps = [{**{k: a.get(k) for k in ("id", "job_id", "title", "company", "url", "platform", "status", "summary", "needs", "checks", "page_note", "created_at", "updated_at", "check_only")},
                   "through": platforms.detect(a["url"])["name"] if a.get("url") else ""} for a in apps]
     tracked = [j["id"] for j in jobs.values() if j.get("status") not in (None, "new")]
     return {"generated": time.strftime("%Y-%m-%d %H:%M"), "generated_at": time.time(), "labels": store.LABELS, "jobs": slim_jobs,
             "applications": slim_apps, "activity": store.activity(60), "places": places, "map": geo.map_shapes(),
-            "events": store.job_events(tracked), "track_labels": store.TRACK_LABELS, "industries": classify.INDUSTRIES, "roles": classify.ROLE_TYPES,
-            "info": my_info(), "letters": sorted(f.stem.removeprefix("cover-letter-") for f in config.FILES.glob("cover-letter-*.pdf")) if config.FILES.exists() else []}
+            "events": store.job_events(tracked), "track_labels": store.TRACK_LABELS, "industries": classify.INDUSTRIES, "roles": classify.ROLE_TYPES, "tracks": {k: v[0] for k, v in fit.TRACKS.items()},
+            "info": my_info(), "accounts": _accounts(), "letters": sorted(f.stem.removeprefix("cover-letter-") for f in config.FILES.glob("cover-letter-*.pdf")) if config.FILES.exists() else []}
 
 
 def render(live: bool = False, token: str = "") -> str:

@@ -139,7 +139,9 @@ return (() => {
 """
 
 SHAPE = r"""
-return [...document.querySelectorAll("input, select, textarea")].filter((el) => el.type === "file" || (getComputedStyle(el).display !== "none" && el.getClientRects().length)).map((el) => el.id || el.name || el.type).join("|");
+// Workday dropdowns are buttons (aria-haspopup=listbox): count them too, or a question that appears after an answer
+// ("type of sponsorship" after "Do you require sponsorship? Yes") is never read or filled.
+return [...document.querySelectorAll('input, select, textarea, button[aria-haspopup="listbox"]')].filter((el) => el.type === "file" || (getComputedStyle(el).display !== "none" && el.getClientRects().length)).map((el) => el.id || el.name || (el.tagName === "BUTTON" ? "listbox" : el.type)).join("|");
 """
 
 # arguments[0] = list of {key, kind, type, id}

@@ -26,6 +26,19 @@ def test_check_first_submit_lock_and_reopen(private):
     assert store.jobs("id=?", (jid,))[0]["status"] == "applied"
 
 
+def test_approve_while_filling_never_requeues(private):
+    from jobfinder import store
+
+    jid, _ = store.upsert_job({"url": "https://acme.wd1.myworkdayjobs.com/x/job/1", "title": "Quant Intern", "company": "Acme"})
+    aid = store.queue_application({"id": jid, "title": "Quant Intern", "company": "Acme"}, "https://acme.wd1.myworkdayjobs.com/x/job/1", "workday", False)
+    store.claim_next()
+    app = store.act(aid, "approve")
+    assert app["status"] == "running" and app["approved"] == 1
+    with pytest.raises(store.LockedError):
+        store.act(aid, "retry")
+    assert store.claim_next() is None
+
+
 def test_dashboard_writes_a_file(private):
     from jobfinder import dashboard, store
 
@@ -75,3 +88,16 @@ def test_cover_letter_needed_and_saved(private):
     r = letters.save(jid, "Dear Acme team,\n\n" + "I like data. " * 60 + "\n\nBest,\nA. Person")
     assert r["retried"] == [aid] and store.application(aid)["status"] == "queued"
     assert letters.paths(jid)[1].read_bytes()[:4] == b"%PDF"
+
+
+def test_submit_not_found_is_not_locked(private):
+    from jobfinder import store
+
+    jid, _ = store.upsert_job({"url": "https://recruitingbypaycor.com/career/JobIntroduction.action?id=1", "title": "Intern", "company": "Acme"})
+    aid = store.queue_application({"id": jid, "title": "Intern", "company": "Acme"}, "https://recruitingbypaycor.com/career/JobIntroduction.action?id=1", "paycor", False)
+    store.claim_next()
+    store.report(aid, "submitting")
+    store.unpress(aid)
+    app = store.report(aid, "needs_you", summary="Submit not found")
+    assert app["status"] == "needs_you" and app["submit_pressed_at"] is None
+    assert store.act(aid, "retry")["status"] == "queued"

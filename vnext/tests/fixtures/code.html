@@ -1,0 +1,20 @@
+<!doctype html><html><body>
+<!-- Submit -> "enter the security code we emailed you" (8 boxes, like Greenhouse) -> Submit -> thank you -->
+<form id="f" onsubmit="return go()">
+  <label for="fn">First Name*</label><input id="fn" required>
+  <div id="code" hidden><p>Enter the 8-character security code we emailed you.</p>
+    <label for="security-input-0">Security code</label>
+    <input id="security-input-0" maxlength="1"><input id="security-input-1" maxlength="1"><input id="security-input-2" maxlength="1"><input id="security-input-3" maxlength="1">
+    <input id="security-input-4" maxlength="1"><input id="security-input-5" maxlength="1"><input id="security-input-6" maxlength="1"><input id="security-input-7" maxlength="1"></div>
+  <button type="submit">Submit application</button>
+</form>
+<h1 id="done" hidden>Thank you for applying!</h1>
+<script>
+let asked = false;
+function go() {
+  if (!asked) { asked = true; document.getElementById("code").hidden = false; return false; }
+  const c = [...Array(8).keys()].map((i) => document.getElementById("security-input-" + i).value).join("");
+  if (c === "AB12CD34") { document.getElementById("f").hidden = true; document.getElementById("done").hidden = false; }
+  return false;
+}
+</script></body></html>
