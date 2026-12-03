@@ -603,7 +603,8 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     if a.cmd == "init":
         config.ensure_private()
-        print(f"Created {config.PRIVATE}. Fill in profile.yaml, searches.yaml and settings.yaml, and put your resume at files/resume.pdf.")
+        print(f"Created {config.PRIVATE}. Fill in profile.yaml, searches.yaml and focus.yaml (their values are only examples), check settings.yaml,\n"
+              "and put your resume at files/resume.pdf and its text at files/resume.txt.")
     elif a.cmd == "find":
         cmd_find(a)
     elif a.cmd == "discover":

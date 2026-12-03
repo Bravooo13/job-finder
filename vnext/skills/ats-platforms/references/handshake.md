@@ -7,4 +7,4 @@
 
 ## How to handle it
 
-- Needs the owner's school sign-in. Read results he has open; apply through the employer's link when there is one.
+- Needs the owner's school sign-in. Read results they have open; apply through the employer's link when there is one.

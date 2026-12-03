@@ -11,11 +11,13 @@ here if they aren't loaded yet), and read `private/USER.md` for who I am if it e
 
 Setup, only if `.venv/` is missing: run `bash scripts/setup.sh`, then `source .venv/bin/activate`.
 
-If `private/profile.yaml` still has the example values, set me up first: ask for my resume (PDF
+If `private/profile.yaml` is still empty (no `firstName`), set me up first: ask for my resume (PDF
 and text), save them as `private/files/resume.pdf` and `private/files/resume.txt`, fill
 `private/profile.yaml` from it, then ask me in one message what the resume can't tell you (work
 authorization and sponsorship, EEO choices, what I'm looking for and where). Fill
-`private/searches.yaml` and `private/focus.yaml` from my answers and run
+`private/searches.yaml` and `private/focus.yaml` from my answers (their values are only examples;
+the role ids are listed in focus.yaml), add my schools and jobs to `education` / `experience` in
+profile.yaml, and run
 `python -m jobfinder fit --build`. Show me the work-authorization answers before going on. If my
 data is already in `private/`, use it and don't re-import anything unless I ask.
 

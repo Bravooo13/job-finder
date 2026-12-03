@@ -1,15 +1,20 @@
-# What you're looking for right now (jobfinder/tier.py). Jobs outside your focus stay in the database but are
-# hidden by default (dashboard, `jobs`); only jobs in focus get a tier. Looking for full-time later? Change
-# job_types (and seasons) here: nothing else needs to change. The rules: skills/job-triage/references/tiers.md.
+# What you're looking for right now (jobfinder/tier.py). Copied to private/focus.yaml by `python -m jobfinder init`.
+# THE VALUES BELOW ARE ONLY AN EXAMPLE: change them to your own search before your first `jobs`.
+# Jobs outside your focus stay in the database but are hidden by default (dashboard, `jobs`); only jobs in
+# focus get a tier. Looking for full-time later? Change job_types (and seasons) here: nothing else needs to change.
+# The rules: skills/job-triage/references/tiers.md. `python -m jobfinder focus` shows what this keeps and leaves out.
 
 job_types: [internship]        # internship | full_time | part_time | contract
 seasons: ["2027"]              # a season year: postings that name only another season ("Summer 2026") are left out; [] = any
-roles:                         # kinds of role (resume-fit tracks); main ones score higher than also ones
-  main: [data-science, analytics, data-engineering, quant, economics]
-  also: [wealth, finance, consulting, risk, product]
+roles:                         # kinds of role; main ones score higher than also ones. Use these ids:
+                               #   software, data-science, analytics, data-engineering, quant, product, design, hardware,
+                               #   finance, wealth, consulting, economics, risk, accounting, operations, marketing
+  main: [software, data-science]
+  also: [data-engineering, analytics]
 country: US                    # US places or remote in the US; "" = anywhere
 visa: friendly                 # friendly = leave out "no sponsorship" and "citizens only"; any = keep them
-min_fit: 50                    # resume fit below this is out of focus
-places: ["Chicago, IL", "New York, NY"]   # preferred places, best first (remote counts a bit less)
+min_fit: 50                    # resume fit below this is out of focus (needs private/files/resume.txt + `fit --build`)
+places: ["New York, NY", "Remote"]   # preferred places, best first. For you and your agent to read when picking: the
+                               # code doesn't filter or sort by it. To list one place: `jobs --place "New York"`
 dream: []                      # companies you'd most like (a bonus, and never out of focus for the role)
 avoid: []                      # companies to leave out

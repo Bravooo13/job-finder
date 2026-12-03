@@ -50,13 +50,13 @@ field with a confidence (high / medium / low) and the rule that produced it. The
 1. Collect every `needs` across the batch (`python -m jobfinder status`).
 2. Facts that are in the profile/resume or that the owner told you: save once for every job:
    `python -m jobfinder answer "Exact question as on the form" "Answer"` (add `--job JOB_ID` for one
-   job; add `--ai` when you wrote it, so it is held for his OK).
+   job; add `--ai` when you wrote it, so it is held for their OK).
 3. Ask the owner only what's left, all at once. Then `python -m jobfinder act APP_ID retry`.
 4. Facts that hold everywhere belong in `private/profile.yaml` (`custom:` list of question/answer).
 
 ## Open questions ("Why us?", "Tell us about a project")
 Write 80-200 words (or the field's limit) in the owner's voice (`../cover-letter-writer/`), from the
-resume and the posting, save with `--ai`, and show them to him.
+resume and the posting, save with `--ai`, and show them to them.
 
 ## Never
 Invent an employer, date, number or legal fact; answer a legal/visa/EEO question by guessing;

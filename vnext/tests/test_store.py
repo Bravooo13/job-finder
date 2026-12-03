@@ -101,3 +101,24 @@ def test_submit_not_found_is_not_locked(private):
     app = store.report(aid, "needs_you", summary="Submit not found")
     assert app["status"] == "needs_you" and app["submit_pressed_at"] is None
     assert store.act(aid, "retry")["status"] == "queued"
+
+
+def test_description_found_later_rereads_visa(private):
+    """A Simplify listing has no text; a board scan adds it later. Its "no sponsorship" must not stay hidden."""
+    from jobfinder import classify, store
+
+    url = "https://job-boards.greenhouse.io/acme/jobs/9"
+    jid, added = store.upsert_job({"url": url, "title": "Software Engineer Intern", "company": "Acme", "visa": "unknown", "source": "simplify"})
+    assert added
+    store.reclassify()
+    store.upsert_job({"url": url, "description": "Great internship. We do not offer visa sponsorship for this role."})
+    j = store.jobs("id=?", (jid,))[0]
+    assert j["visa"] == "no_sponsorship" and "sponsorship" in (j["visa_note"] or "")
+    assert j["class_version"] == 0 and j["fit_key"] is None, "reclassified and refit on the next run"
+
+    # Rows saved before this fix are repaired by a reclassify (the posting's own red flag wins over an earlier value)
+    with store.db() as con:
+        con.execute("update jobs set visa='sponsors', visa_note=null, class_version=0 where id=?", (jid,))
+    store.reclassify()
+    j = store.jobs("id=?", (jid,))[0]
+    assert j["visa"] == "no_sponsorship" and j["class_version"] == classify.CLASS_VERSION
