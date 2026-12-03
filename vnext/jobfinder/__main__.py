@@ -354,16 +354,36 @@ def cmd_queue(a) -> None:
         print(f"{jid}: {'queued ' + aid + (' (check first)' if check_first else '') if aid else 'already in the queue'}")
 
 
+def _alive(pid: int) -> bool:
+    """Whether a process is running. Not os.kill(pid, 0) on Windows: there it ends the process."""
+    if os.name == "nt":
+        import ctypes
+
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
 def cmd_apply(a) -> None:
     from .apply import runner
 
     lock = config.PRIVATE / "apply.pid"
     try:
         other = int(lock.read_text())
-        os.kill(other, 0)  # a run is alive: it owns the browser profile, and it takes new applications by itself
-        sys.exit(f"An apply run (pid {other}) already has the browser open: applications you queue open there within 15 s.")
     except (OSError, ValueError):
-        pass
+        other = 0
+    if other and _alive(other):  # a run is alive: it owns the browser profile, and it takes new applications by itself
+        sys.exit(f"An apply run (pid {other}) already has the browser open: applications you queue open there within 15 s.")
     sett = config.settings()
     watch = not a.once and not sett.get("headless")
     if not watch and not store.applications({"queued"}):
@@ -484,6 +504,9 @@ def cmd_schedule(a) -> None:
     import plistlib
     import subprocess
 
+    if sys.platform != "darwin":
+        sys.exit("`schedule` uses macOS launchd. On Windows, add a daily task in Task Scheduler that runs\n"
+                 f"  {sys.executable} -m jobfinder find   (then: -m jobfinder dashboard)\nin {config.ROOT}; on Linux, a cron job.")
     plist = os.path.expanduser(f"~/Library/LaunchAgents/{LAUNCH_ID}.plist")
     uid = os.getuid()
     subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LAUNCH_ID}"], capture_output=True)
@@ -679,5 +702,15 @@ def main(argv=None) -> None:
         ap.print_help()
 
 
+def _windows_utf8() -> None:
+    """Windows Python reads and writes files as cp1252 unless UTF-8 mode is on, and the profile, dashboard and
+    feeds are UTF-8: run again in UTF-8 mode (`-X utf8`). Python 3.15 makes it the default."""
+    if os.name == "nt" and not sys.flags.utf8_mode:
+        import subprocess
+
+        sys.exit(subprocess.call([sys.executable, "-X", "utf8", "-m", "jobfinder", *sys.argv[1:]]))
+
+
 if __name__ == "__main__":
+    _windows_utf8()
     main()

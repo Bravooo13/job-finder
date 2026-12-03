@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import secrets
 import subprocess
+import sys
 import time
 from typing import Any, Optional
 
 import yaml
 
 from . import config
+
+AVAILABLE = sys.platform == "darwin"  # the Keychain is macOS only: elsewhere `accounts: true` is ignored
 
 WORDS = ("Maple", "Harbor", "Cedar", "River", "Summit", "Willow", "Falcon", "Copper", "Meadow", "Lantern",
          "Orchard", "Granite", "Juniper", "Beacon", "Canyon", "Sparrow", "Thistle", "Prairie", "Glacier", "Saffron")

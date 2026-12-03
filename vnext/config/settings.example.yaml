@@ -9,6 +9,6 @@ headless: false       # keep a visible window: you finish what needs you (codes,
 cover_letters: required  # required = write one when the form requires it; always = whenever the form takes one;
                          # never = don't (a form that requires one stops for you)
 accounts: false          # true = make accounts on sign-in job sites (Workday...) for you: a new password per site,
-                         # kept in the macOS Keychain, listed in private/accounts.yaml. Only the owner turns this on.
+                         # kept in the macOS Keychain, listed in private/accounts.yaml. Only the owner turns this on. macOS only.
 email_codes: false       # true = your AI agent may read the code an application system emails you (only that mail,
                          # through its email connector) and type it. false = it waits for you to give the code.

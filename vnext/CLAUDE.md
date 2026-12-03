@@ -72,7 +72,10 @@ python -m jobfinder init              # creates private/ from config/*.example.y
 python -m jobfinder import-v1 ../data/job-finder.db   # optional: bring v1's data over
 python -m pytest -q                   # 54 tests, about 7 minutes; the browser ones (mock forms in Chromium) take most of it
 ```
-Python 3.10+. Selenium also needs Chrome installed. Then fill `private/profile.yaml`, put the
+Python 3.10+. Selenium also needs Chrome installed. Windows: `scripts\setup.bat` in Command Prompt
+(`setup.sh` also works in Git Bash, where Claude Code runs), activate with `.venv\Scripts\activate`
+(Git Bash: `source .venv/Scripts/activate`); `schedule` and `accounts: true` are macOS only, and
+`python -m jobfinder` reruns itself in UTF-8 mode there. Then fill `private/profile.yaml`, put the
 resume at `private/files/resume.pdf`, and set `private/searches.yaml`.
 
 Loading the skills into Claude: see `skills/README.md` (Claude Code: copy into `.claude/skills/`).

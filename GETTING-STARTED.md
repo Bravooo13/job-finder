@@ -8,8 +8,9 @@ leaves your computer.
 
 ## What you need
 
-- A Mac or Linux computer
-- Python 3.10 or newer (check with `python3 --version`; get it from https://www.python.org/downloads/)
+- A Mac, Windows or Linux computer
+- Python 3.10 or newer (check with `python3 --version`, or `py --version` on Windows; get it from
+  https://www.python.org/downloads/ and on Windows tick "Add python.exe to PATH")
 - About 1 GB free disk space
 - Optional but recommended: [Claude Code](https://claude.com/claude-code), so an AI agent can set it up and run it with you
 
@@ -27,10 +28,24 @@ it, and open a terminal in the `job-finder-main/vnext` folder.
 
 ## 2. Install (once, a few minutes)
 
+Mac or Linux:
+
 ```bash
 bash scripts/setup.sh
 source .venv/bin/activate
 ```
+
+Windows (Command Prompt, in the `vnext` folder; PowerShell blocks the second line unless you
+first run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`):
+
+```bat
+scripts\setup.bat
+.venv\Scripts\activate
+```
+
+The commands after this are the same on every system. On Windows, write paths with `\`
+(`private\files\resume.pdf`). Two extras are Mac only: the daily `schedule` (on Windows, use Task
+Scheduler instead) and letting it create job-site accounts (`accounts: true`).
 
 This creates a private folder, `vnext/private/`, for your profile, resume and job database. It
 stays on your computer and is never uploaded.
