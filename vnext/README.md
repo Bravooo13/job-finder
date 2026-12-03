@@ -10,7 +10,9 @@ such as Claude Code run it for you while you answer its questions.
 
 ## What you need
 
-- macOS or Linux, Python 3.10+, about 500 MB for the browser Playwright downloads.
+- macOS, Windows or Linux, Python 3.10+, about 500 MB for the browser Playwright downloads.
+  Windows: run `scripts\setup.bat` instead of `bash scripts/setup.sh`, and activate with
+  `.venv\Scripts\activate`. `schedule` and `accounts: true` are macOS only.
 - Your resume as a PDF, and the same resume as plain text (copy and paste is fine).
 - Optional: Google Chrome, only if you pick the Selenium driver.
 

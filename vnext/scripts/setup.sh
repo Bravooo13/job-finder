@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# One-time setup on a new computer (macOS or Linux). Run from the vnext/ folder: bash scripts/setup.sh
+# One-time setup on a new computer (macOS, Linux, or Windows in Git Bash). Run from the vnext/ folder:
+# bash scripts/setup.sh   (Windows Command Prompt: scripts\setup.bat)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 -m venv .venv
-. .venv/bin/activate
+PY=""
+for c in python3 python py; do  # on Windows, "python3" can be the Microsoft Store stub
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c "import sys; sys.exit(sys.version_info < (3, 10))" 2>/dev/null; then PY="$c"; break; fi
+done
+[ -n "$PY" ] || { echo "Python 3.10+ wasn't found. Install it from https://www.python.org/downloads/"; exit 1; }
+"$PY" -m venv .venv
+if [ -f .venv/Scripts/activate ]; then . .venv/Scripts/activate; else . .venv/bin/activate; fi  # Windows | macOS, Linux
 pip install -q -r requirements.txt
 python -m playwright install chromium
 python -m jobfinder init

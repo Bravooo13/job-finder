@@ -9,7 +9,9 @@ You're running my job search with Job Finder vnext, the toolkit in this folder. 
 first, then `skills/README.md`. Load the skills from `skills/` (copy them into `.claude/skills/`
 here if they aren't loaded yet), and read `private/USER.md` for who I am if it exists.
 
-Setup, only if `.venv/` is missing: run `bash scripts/setup.sh`, then `source .venv/bin/activate`.
+Setup, only if `.venv/` is missing: run `bash scripts/setup.sh`, then `source .venv/bin/activate`
+(on Windows: `source .venv/Scripts/activate` in Git Bash, or `scripts\setup.bat` and
+`.venv\Scripts\activate` in Command Prompt).
 
 If `private/profile.yaml` is still empty (no `firstName`), set me up first: ask for my resume (PDF
 and text), save them as `private/files/resume.pdf` and `private/files/resume.txt`, fill

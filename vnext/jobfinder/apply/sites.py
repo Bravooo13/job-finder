@@ -184,7 +184,7 @@ class Workday(Site):
         company = app.get("company") or host
         acct = accounts.get(host)
         if acct is None or acct.get("status") == "creating":  # "creating": an earlier try never got to press Create Account
-            if not sett.get("accounts"):
+            if not sett.get("accounts") or not accounts.AVAILABLE:  # passwords live in the macOS Keychain
                 return {"summary": f"{company}'s Workday wants an account. Make one (or sign in) in the open window, then retry.", "needs": [f"Sign in to {company}'s Workday"]}
             email = prof.get("email")
             if not email:
