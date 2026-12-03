@@ -14,7 +14,7 @@ description is in the database, or open the posting), and `private/profile.yaml`
   You may reorder, cut, merge, and reword bullets so the job's words appear where they are true.
 - Keep one page for intern/new-grad roles. Keep the master's section order unless the field wants
   projects first.
-- Lead each bullet with what he did and the result; keep real numbers; drop filler ("responsible for").
+- Lead each bullet with what they did and the result; keep real numbers; drop filler ("responsible for").
 - Mirror 5-10 of the posting's key terms (tools, methods, domain) only where they are true.
 - Field versions (`resume-fintech.pdf`) are reused for every job in that field; one-job versions
   only for top choices.
@@ -24,4 +24,4 @@ description is in the database, or open the posting), and `private/profile.yaml`
 2. A PDF in `private/files/` (`resume-{field}.pdf`; LaTeX: `tectonic resume-{field}.tex`, or any
    LaTeX/Markdown→PDF tool you have). To use it for applications, copy it to
    `private/files/resume.pdf` or tell the owner which file to use.
-3. A 3-line note to the owner: what you emphasized, what you cut, anything he should check.
+3. A 3-line note to the owner: what you emphasized, what you cut, anything they should check.

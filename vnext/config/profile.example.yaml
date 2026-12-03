@@ -34,9 +34,21 @@ previousMajor: ""
 previousStart: ""
 previousGraduation: ""
 
+# Every school, newest first: Workday's "My Experience" page and resume fit read these rows
+education: []
+#  - {school: "State University", degree: "M.S.", major: "Computer Science", start: "2025-09", end: "2027-05", gpa: "3.7"}
+#  - {school: "City College", degree: "B.S.", major: "Mathematics", start: "2021-09", end: "2025-05", gpa: ""}
+
 # Work (latest job)
 currentEmployer: ""
 currentTitle: ""
+
+# Every job, newest first (same order as your resume). end: "" and current: true for a job you have now
+experience: []
+#  - {company: "Acme Robotics", title: "Software Engineering Intern", location: "Boston, MA", start: "2025-06", end: "2025-08",
+#     description: "Built Python data pipelines and a PyTorch defect classifier."}
+
+skills: ""                  # "Python; SQL; PyTorch; Docker" - forms that ask for skills, and resume fit
 
 # Work authorization (answered exactly; see skills/application-answers)
 authorizedToWork: ""        # legally authorized to work in the US

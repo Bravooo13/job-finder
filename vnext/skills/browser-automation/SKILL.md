@@ -17,8 +17,8 @@ scripts are shared (`jobfinder/apply/scripts.py`, written Selenium-style; Playwr
 
 ## The persistent profile
 The owner signs in once (Workday tenants, Handshake, MyGreenhouse) in the window the driver opens;
-the profile keeps the cookies. Never type his passwords or create accounts. Don't point the driver
-at his everyday Chrome profile while Chrome is open (profiles lock).
+the profile keeps the cookies. Never type their passwords or create accounts. Don't point the driver
+at their everyday Chrome profile while Chrome is open (profiles lock).
 
 ## How a form is filled (the order matters)
 1. Open, wait for the page to settle (`settle`: the shape stops changing; sites autofill late).

@@ -111,7 +111,7 @@ A cap is a hard "probably not": the score can't go above it. A deduction is a so
 | **C**, Stretch | 50–64 | Real gaps, or the posting says too little | Read it; apply only if the gaps are small or the company matters |
 | **D**, Weak fit | 0–49 | Missing core skills, or a hard "no" (PhD only, senior, wrong graduation year) | Skip |
 
-When picking jobs for the owner, start from A and B jobs that are also visa-friendly and in his
+When picking jobs for the owner, start from A and B jobs that are also visa-friendly and in their
 level and places. Read each posting before queuing: a score is a sorting aid, not a verdict.
 
 ## 6. Roles and their core skills

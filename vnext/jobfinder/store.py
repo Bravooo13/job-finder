@@ -114,12 +114,22 @@ def upsert_job(j: dict[str, Any]) -> tuple[str, bool]:
     """Adds a posting (one row per URL). Returns (id, added)."""
     now = time.time()
     with db() as con:
-        old = con.execute("select id from jobs where url=?", (j["url"],)).fetchone()
+        old = con.execute("select id, description, visa, visa_note from jobs where url=?", (j["url"],)).fetchone()
         if old:
             con.execute(
                 "update jobs set title=coalesce(?,title), company=coalesce(?,company), location=coalesce(?,location), description=coalesce(?,description), apply_url=coalesce(?,apply_url), updated_at=? where id=?",
                 (j.get("title"), j.get("company"), j.get("location"), j.get("description"), j.get("apply_url"), now, old["id"]),
             )
+            text = j.get("description")
+            if text and text != old["description"]:
+                # A posting first seen without its text (a Simplify listing) gets it from a board scan later:
+                # read its visa wording again (the posting's own "no sponsorship" wins), reclassify and refit it.
+                from . import classify
+
+                visa, note = classify.visa(text)
+                if visa != "unknown" and (old["visa"] in (None, "unknown") or visa in ("no_sponsorship", "citizens_only")):
+                    con.execute("update jobs set visa=?, visa_note=? where id=?", (visa, note, old["id"]))
+                con.execute("update jobs set class_version=0, fit_key=null where id=?", (old["id"],))
             return old["id"], False
         jid = uuid.uuid4().hex[:12]
         con.execute(
@@ -175,14 +185,19 @@ def find_job(text: str) -> list[dict[str, Any]]:
 # ------------------------------------------------------------ classification and H-1B data
 
 def reclassify(force: bool = False) -> int:
-    """Classifies jobs saved before the current rules (industry, role type, job type, workplace, years, pay)."""
+    """Classifies jobs saved before the current rules (industry, role type, job type, workplace, years, pay, and the
+    visa wording in the description)."""
     from . import classify
 
     with db() as con:
         naics = {r["company_key"]: r["naics"] for r in con.execute("select company_key, naics from h1b where naics is not null")}
-        rows = con.execute("select id, title, company, location, description from jobs" + ("" if force else " where coalesce(class_version,0) < ?"),
+        rows = con.execute("select id, title, company, location, description, visa from jobs" + ("" if force else " where coalesce(class_version,0) < ?"),
                            () if force else (classify.CLASS_VERSION,)).fetchall()
         for r in rows:
+            if r["description"]:  # the posting's own visa wording: fills an unknown, and its "no sponsorship" wins
+                visa, note = classify.visa(r["description"])
+                if visa != "unknown" and visa != r["visa"] and (r["visa"] in (None, "unknown") or visa in ("no_sponsorship", "citizens_only")):
+                    con.execute("update jobs set visa=?, visa_note=?, fit_key=null where id=?", (visa, note, r["id"]))  # fit_key: retier it
             key = classify.company_key(r["company"])
             c = classify.full(r["title"] or "", r["company"] or "", r["location"] or "", r["description"] or "", naics.get(key))
             con.execute("update jobs set industry=?, role_type=?, job_type=?, workplace=?, years=?, pay=?, company_key=?, class_version=? where id=?",

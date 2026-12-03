@@ -21,16 +21,16 @@ git clone https://github.com/Bravooo13/job-finder.git
 cd job-finder/vnext
 bash scripts/setup.sh          # makes .venv, installs packages and Chromium, creates private/
 source .venv/bin/activate
-python -m pytest -q            # optional: all 53 should pass (about 7 minutes)
+python -m pytest -q            # optional: all 54 should pass (about 7 minutes)
 ```
 
 `setup.sh` creates `private/` with copies of the templates in `config/`. Fill them in:
 
 | File | What to put there |
 | --- | --- |
-| `private/profile.yaml` | Everything forms ask: name, contact, address, school, degree, GPA, work authorization, EEO choices. Forms are answered only from this file, your saved answers and your resume. |
-| `private/searches.yaml` | The job titles, keywords, levels and places to look for. |
-| `private/focus.yaml` | What you want right now: internship or full-time, season, kinds of role, country, visa, preferred cities. Jobs outside it are hidden, not deleted. |
+| `private/profile.yaml` | Everything forms ask: name, contact, address, school, degree, GPA, work authorization, EEO choices, and your schools and jobs (`education`, `experience`). Forms are answered only from this file, your saved answers and your resume. |
+| `private/searches.yaml` | The job titles, keywords, levels and places to look for. The template's search is only an example. |
+| `private/focus.yaml` | What you want right now: internship or full-time, season, kinds of role (the ids are listed in the file), country, visa, minimum fit. Jobs outside it are hidden, not deleted. The template's values are only an example. |
 | `private/settings.yaml` | How applying behaves. The defaults are safe: forms are checked first, nothing is sent until you run `send-ready`, consent boxes are left to you. |
 | `private/files/resume.pdf` | The resume attached to applications. |
 | `private/files/resume.txt` | Your resume as text, for resume fit. Then run `python -m jobfinder fit --build`. |
@@ -41,7 +41,8 @@ on a form means.
 ## Try it
 
 ```bash
-python -m jobfinder find --simplify        # scan company boards and the Simplify internship/new-grad lists
+python -m jobfinder find --simplify        # first time: Simplify's internship/new-grad lists (seconds), learns ~700 company boards
+python -m jobfinder find                   # scans every board it knows: ~10 minutes, tens of thousands of jobs with full text
 python -m jobfinder jobs                   # jobs in your focus, best tier first (add --visa friendly, --min-fit 60)
 python -m jobfinder fit JOB_ID             # why a job got its fit and tier
 python -m jobfinder save JOB_ID JOB_ID     # put jobs on your To apply list

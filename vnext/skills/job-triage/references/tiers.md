@@ -14,7 +14,7 @@ Tier 3 job with a high fit is a safe one. The **focus** decides which jobs get a
 | --- | --- | --- |
 | this page | the rules and why | any agent, with the code |
 | `config/tiers.yaml` | the numbers: points, tier cut-offs, pay bands, size bands, the elite employer list | any agent (shared, no personal data) |
-| `private/focus.yaml` | what he looks for **now**: job types, season, roles, country, visa, minimum fit, places, dream and avoid companies | the owner, or an agent on his word |
+| `private/focus.yaml` | what they look for **now**: job types, season, roles, country, visa, minimum fit, places, dream and avoid companies | the owner, or an agent on their word |
 | `jobfinder/tier.py` | the code (bump `VERSION` when a rule changes) | |
 
 `python -m jobfinder focus` shows the focus and the count in each tier; `jobs --tier 1` lists
@@ -51,8 +51,9 @@ The pay bands switch to full-time pay by themselves.
 | Program | 10 | return offers or full-time conversion named: 6 · a structured program (named program, academy, cohort, rotations, training, mentorship, intern events): 4 · both: 10 · neither, or no description yet: 3 |
 | Dream company | +8 | on top, for a company on the owner's `dream` list |
 
-His places, roles and how fresh a posting is are **not** tier points: they're filters (the focus)
-and sort options. Neither is his fit.
+Roles and how fresh a posting is are **not** tier points: they're filters (the focus). Preferred
+places aren't either: `places` in focus.yaml is for picking by hand (`jobs --place "City"`), and the
+code doesn't filter or sort by it. Fit isn't a tier point.
 
 ## 3. Tiers
 
@@ -64,11 +65,11 @@ and sort options. Neither is his fit.
 
 ## 4. Using it
 
-- "Apply to the best ones" / picking for him: start with Tier 1 and 2 jobs whose fit is A or B
+- "Apply to the best ones" / picking for them: start with Tier 1 and 2 jobs whose fit is A or B
   (`jobs --tier 2 --min-fit 65`), at most two roles per company, and read each posting first (the
-  triage skill's rules). Mention reaches (Tier 1, fit C) separately: they're his call.
+  triage skill's rules). Mention reaches (Tier 1, fit C) separately: they're their call.
 - Reporting a shortlist: tier and points, fit and grade, and the `why` line ("top employer · pays
   about $64/hour · OPT/CPT welcome · return offers").
 - Changing what counts as elite, a pay band or a cut-off: edit `config/tiers.yaml`. Changing what
-  he looks for: `private/focus.yaml`, on his word. Changing a rule: `tier.py`, this page, and bump
+  they look for: `private/focus.yaml`, on their word. Changing a rule: `tier.py`, this page, and bump
   `VERSION`.

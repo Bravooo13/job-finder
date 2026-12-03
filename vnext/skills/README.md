@@ -24,5 +24,6 @@ toolkit in this folder. They hold no personal data: the owner's facts live in `.
   at its top) and add it in Settings → Capabilities → Skills.
 - **Any other agent**: give it `../CLAUDE.md` and the `SKILL.md` it needs; they are plain Markdown.
 
-Personal rules (the owner's writing voice, his resume facts) belong in `../private/voice.md` and
+Personal rules (the owner's writing voice, their resume facts) belong in `../private/voice.md` and
 `../private/profile.yaml`, which the skills tell the agent to read. Keep them out of these folders.
+`voice.md` and `USER.md` are optional: write them yourself in `../private/` if you want them.

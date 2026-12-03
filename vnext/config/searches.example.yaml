@@ -1,8 +1,10 @@
-# What to look for. Each posting gets the best score over these searches (0-100).
+# What to look for. Copied to private/searches.yaml by `python -m jobfinder init`.
+# THE SEARCH BELOW IS ONLY AN EXAMPLE: put your own titles, skills and places here.
+# Each posting gets the best score over these searches (0-100). Add as many searches as you like.
 searches:
-  - name: Data science internships
-    titles: ["Data Science Intern", "Data Scientist Intern", "Machine Learning Intern", "Data Analyst Intern", "Quantitative Analyst Intern"]
-    keywords: ["python", "sql", "machine learning", "statistics", "pandas", "scikit-learn", "r", "tableau"]
-    levels: [internship, entry]
-    locations: ["Chicago, IL", "New York, NY", "Remote"]
+  - name: Software and data internships
+    titles: ["Software Engineer Intern", "Software Engineering Intern", "Data Science Intern", "Machine Learning Intern"]
+    keywords: ["python", "sql", "java", "machine learning", "aws"]   # skills from your resume
+    levels: [internship, entry]          # internship | entry | mid | senior
+    locations: ["New York, NY", "Remote"]
     include_remote: true

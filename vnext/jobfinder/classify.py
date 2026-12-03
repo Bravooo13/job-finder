@@ -105,7 +105,7 @@ def state(location: str) -> Optional[str]:
 
 # ------------------------------------------------- industry, role type, company (ported from v1)
 
-CLASS_VERSION = 4  # bump when the rules below change: stored jobs are classified again
+CLASS_VERSION = 5  # bump when the rules below change: stored jobs are classified again
 
 SUFFIXES = {"inc", "incorporated", "llc", "llp", "lp", "ltd", "limited", "corp", "corporation", "co", "company", "plc", "pllc",
             "pc", "pa", "sa", "ag", "gmbh", "bv", "nv", "the", "and", "group", "holdings", "holding"}
