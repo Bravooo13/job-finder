@@ -46,6 +46,14 @@ class SeleniumDriver:
     def keep_open(self) -> None:
         self._keep = True
 
+    def idle(self, seconds: float) -> bool:
+        """Waits with the browser open; False once you've closed the window."""
+        time.sleep(seconds)
+        try:
+            return bool(self.d.window_handles)
+        except Exception:  # noqa: BLE001 - the browser is gone
+            return False
+
     def finish(self) -> None:
         if self._kept:
             print(f"{len(self._kept)} tab(s) need you; the browser stays open.")
@@ -119,6 +127,33 @@ class SeleniumDriver:
             return False
         el.click()
         return True
+
+    def type_into(self, selector: str, text: str) -> bool:
+        el = self._find(selector)
+        if el is None:
+            return False
+        el.click()
+        el.clear()
+        el.send_keys(text)
+        return True
+
+    def texts(self, selector: str) -> list[str]:
+        from selenium.webdriver.common.by import By
+        return [e.text.strip() for e in self.d.find_elements(By.CSS_SELECTOR, selector) if e.text.strip()]
+
+    def dump(self, path: str) -> None:
+        open(path + ".html", "w").write(self.d.page_source)
+        self.d.save_screenshot(path + ".png")
+
+    def type_code(self, code: str, selector: str) -> bool:
+        from selenium.webdriver.common.by import By
+        boxes = [e for e in self.d.find_elements(By.CSS_SELECTOR, 'input[id^="security-input-"]') if e.is_displayed()]
+        if len(boxes) >= 2:
+            for e, ch in zip(boxes, code):
+                e.clear()
+                e.send_keys(ch)
+            return True
+        return self.type_into(selector, code)
 
     def click_text(self, pattern: str) -> bool:
         b = self._buttons(pattern)

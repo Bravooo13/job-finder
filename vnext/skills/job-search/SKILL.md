@@ -24,6 +24,7 @@ Recruitee, Breezy, BambooHR, Pinpoint, Personio. Details: `references/feeds.md` 
 `../ats-platforms/references/`.
 
 ## 3. Add companies (small companies especially)
+To find many new companies at once, use the `job-discovery` skill (`discover`). By hand:
 - From any job link: `python -m jobfinder add-board URL` learns the company's board (`greenhouse:stripe`
   also works). Every later `find` scans it.
 - From a careers page: `python -m jobfinder grab URL` opens it headless, reads schema.org JobPosting

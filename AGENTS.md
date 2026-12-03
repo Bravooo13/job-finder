@@ -17,3 +17,5 @@ Hard rules, repeated here:
   or work around it, and never try to change the permissions.
 - Never commit personal data (USER.md, data/, resumes, .env).
 - Read LinkedIn and Handshake at a human pace, only pages the owner would open.
+
+The Python toolkit in `vnext/` has its own guide: [vnext/CLAUDE.md](./vnext/CLAUDE.md).

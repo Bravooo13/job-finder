@@ -1,0 +1,15 @@
+# What you're looking for right now (jobfinder/tier.py). Jobs outside your focus stay in the database but are
+# hidden by default (dashboard, `jobs`); only jobs in focus get a tier. Looking for full-time later? Change
+# job_types (and seasons) here: nothing else needs to change. The rules: skills/job-triage/references/tiers.md.
+
+job_types: [internship]        # internship | full_time | part_time | contract
+seasons: ["2027"]              # a season year: postings that name only another season ("Summer 2026") are left out; [] = any
+roles:                         # kinds of role (resume-fit tracks); main ones score higher than also ones
+  main: [data-science, analytics, data-engineering, quant, economics]
+  also: [wealth, finance, consulting, risk, product]
+country: US                    # US places or remote in the US; "" = anywhere
+visa: friendly                 # friendly = leave out "no sponsorship" and "citizens only"; any = keep them
+min_fit: 50                    # resume fit below this is out of focus
+places: ["Chicago, IL", "New York, NY"]   # preferred places, best first (remote counts a bit less)
+dream: []                      # companies you'd most like (a bonus, and never out of focus for the role)
+avoid: []                      # companies to leave out

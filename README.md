@@ -17,6 +17,16 @@ and show up in one **Activity** log. See [CLAUDE.md](./CLAUDE.md).
 Everything runs on your own computer. Your jobs and resumes live in a single
 SQLite file under `data/`, which never leaves your machine.
 
+## Two versions in this repo
+
+| | What it is | Start here |
+| --- | --- | --- |
+| **vnext** (newer, in active use) | A Python toolkit: find and sort jobs, apply in a real browser (Playwright or Selenium), a static dashboard, and skills an AI agent (Claude Code) follows to run the whole search with you. | [vnext/README.md](./vnext/README.md) |
+| **v1** (this page) | The Next.js web app on http://localhost:3737 with the Chrome extension, built-in AI agents and an MCP server. | [Getting started](#getting-started) below |
+
+They don't depend on each other. vnext can import v1's data (`import-v1`).
+If you just want to try it, start with vnext.
+
 ## Features
 
 **Dashboard**: applications this week and month, response rate, interviews and

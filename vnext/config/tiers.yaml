@@ -1,0 +1,71 @@
+# Tier rules: the numbers behind skills/job-triage/references/tiers.md (jobfinder/tier.py reads this file).
+# Shared defaults, no personal data. Your own choices (what you look for now, dream and avoid companies)
+# are in private/focus.yaml. Change a number here and every job is re-tiered on the next `jobs` / `dashboard`.
+
+points:            # out of 100. A tier judges the company and the opportunity, never how well you fit (that's resume fit).
+  reputation: 35
+  pay: 25
+  size: 15
+  visa: 15         # the employer's sponsorship record and what the posting says
+  program: 10      # a structured internship / early-career program, return offers
+
+tiers:             # minimum points
+  1: 70
+  2: 50
+  3: 0
+
+visa:              # share of the visa points
+  sponsors: 1.0
+  opt_cpt: 1.0
+  unknown_h1b_10: 0.8   # not stated, but 10+ H-1B approvals in the newest year on file
+  unknown_h1b: 0.6      # not stated, some H-1B approvals
+  unknown: 0.35         # not stated, no H-1B history found
+
+reputation:        # share of the reputation points
+  elite: 1.0       # the lists below
+  known: 0.7       # a well-known employer (classify.py's lists of known companies by industry)
+  established: 0.45  # 50+ H-1B approvals, or 150+ open postings on its board
+  other: 0.2
+
+pay:               # hourly-equivalent pay (USD) -> share of the pay points; a year counts 2,080 hours
+  internship: [[55, 1.0], [45, 0.87], [35, 0.73], [25, 0.53], [18, 0.33], [0, 0.13]]
+  full_time: [[72, 1.0], [58, 0.87], [48, 0.73], [38, 0.53], [29, 0.33], [0, 0.13]]
+  unknown: {elite: 0.85, known: 0.6, established: 0.45, other: 0.45}   # pay not posted (most internships): judged by the employer
+
+size:              # H-1B approvals in the newest year, or open postings on its board -> share of the size points
+  - {h1b: 500, postings: 300, share: 1.0}
+  - {h1b: 50, postings: 80, share: 0.8}
+  - {h1b: 5, postings: 20, share: 0.6}
+  - {h1b: 1, postings: 5, share: 0.4}
+  - {h1b: 0, postings: 0, share: 0.25}
+
+program:           # share of the program points, from what the posting says
+  return_offer: 0.6    # "return offer", "full-time conversion", "pipeline to full-time"
+  structured: 0.4      # a named program, cohort, rotations, training, mentorship, intern events
+  unknown: 0.3         # says neither (or no description yet)
+
+dream_bonus: 8     # on top, for a company on your dream list (private/focus.yaml)
+known_size: 0.8    # elite and well-known employers count as at least this big, whatever their H-1B filings show
+
+# Well-known employers the built-in lists (classify.py) miss; they count as "known".
+known: [Royal Bank of Canada, Bosch, Bosch Group, Siemens, Samsung, ByteDance, TikTok, PayPal, Visa, Mastercard, Intuit, Expedia,
+        Booking Holdings, Bloomberg LP, Two Sigma Securities, Options Clearing Corporation, OCC, Federal Reserve Bank of New York,
+        Fannie Mae, Freddie Mac, Allianz Global Investors, Nuveen, Principal Financial Group, Prudential Financial, Travelers,
+        Liberty Mutual Insurance, Hewlett Packard Enterprise, HPE, Dell Technologies, Cisco Systems, Qualcomm, Adobe, Salesforce]
+
+# Elite: very selective employers known for strong internships and pay. Matched on the company key
+# (lowercase, no suffixes), so "Two Sigma Investments, LP" = "Two Sigma".
+elite:
+  quant: [Jane Street, Citadel, Citadel Securities, Hudson River Trading, Two Sigma, D. E. Shaw, DE Shaw, Jump Trading, Optiver,
+          IMC Trading, IMC, Susquehanna, SIG, DRW, Five Rings, Tower Research Capital, Renaissance Technologies, Millennium, Point72,
+          AQR, Bridgewater Associates, Akuna Capital, Old Mission Capital, Virtu Financial, Squarepoint Capital, XTX Markets, Radix Trading]
+  tech: [Google, Alphabet, Meta, Apple, Amazon, Microsoft, Netflix, NVIDIA, OpenAI, Anthropic, Stripe, Databricks, Airbnb, Uber,
+         LinkedIn, Snowflake, Palantir, Waymo, Coinbase, Robinhood, Pinterest, Spotify, Figma, Scale AI, Ramp, Plaid, Roblox, DoorDash]
+  finance: [Goldman Sachs, Morgan Stanley, J.P. Morgan, JPMorgan Chase, JPMorgan, Blackstone, KKR, BlackRock, Evercore, Lazard,
+            PJT Partners, Centerview Partners, Moelis, Apollo, Carlyle, Bain Capital, Fidelity Investments, Vanguard, PIMCO,
+            Wellington Management, T. Rowe Price, Northern Trust, William Blair]
+  consulting: [McKinsey, McKinsey & Company, Boston Consulting Group, BCG, Bain, Bain & Company, Analysis Group, Cornerstone Research,
+               Compass Lexecon, The Brattle Group, Brattle Group, Charles River Associates, NERA, NERA Economic Consulting, Bates White,
+               Edgeworth Economics, Keystone Strategy, Oliver Wyman, L.E.K. Consulting, ZS Associates, ZS]
+  research: [Federal Reserve Bank of Chicago, Federal Reserve, Federal Reserve Board, NORC, NORC at the University of Chicago,
+             Mathematica, RAND Corporation, RAND, Argonne National Laboratory]

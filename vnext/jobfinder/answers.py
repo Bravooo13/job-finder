@@ -202,7 +202,10 @@ def degree_aliases(degree: str) -> list[str]:
     if re.match(r"^mba\b", s):
         out += ["MBA", "Master of Business Administration", "Master's Degree", "Masters"]
     elif re.match(r"^(ms|msc|mse|meng|ma|mfa|mph|mpp|master)", s):
-        out += ["Master of Arts" if re.match(r"^ma\b", s) or "arts" in s else "Master of Science", "Master's Degree", "Masters Degree", "Master's", "Masters", "Master"]
+        # No bare "Master": it matched "Master of Business Administration (MBA)" on a list without a Master of
+        # Science (BlackRock's Workday). Lists like that call it "Post Graduate Degree".
+        out += ["Master of Arts" if re.match(r"^ma\b", s) or "arts" in s else "Master of Science", "Master's Degree", "Masters Degree", "Master's", "Masters",
+                "Post Graduate Degree", "Postgraduate Degree", "Graduate Degree"]
     elif re.match(r"^(ba|ab|bs|bsc|bse|beng|bba|bachelor)", s):
         out += ["Bachelor of Arts" if re.match(r"^(ba|ab)\b", s) or "arts" in s else "Bachelor of Science", "Bachelor's Degree", "Bachelors Degree", "Bachelor's", "Bachelors", "Bachelor"]
     elif re.match(r"^(phd|doctor)", s):
@@ -221,8 +224,22 @@ def major_aliases(major: str) -> list[str]:
     if re.match(r"^(applied|computational|quantitative) ", m, re.I):
         out.append(re.sub(r"^\S+ ", "", m))
     if re.search(r"\bdata science\b|\banalytics\b", m, re.I):
-        out.append("Statistics")  # Greenhouse's discipline list has no Data Science; "Statistics & Decision Theory" is closest
+        # The owner's order when a list has no exact match: a data field, then Statistics (Greenhouse:
+        # "Statistics & Decision Theory"), then Computer Science, and "Other" last (its box gets the real major).
+        out += ["Data Science", "Data Analytics", "Data Engineering", "Data Processing", "Statistics", "Computer Science", "Other"]
     return list(dict.fromkeys(out))
+
+
+def pick_major(f: Field, major: str) -> dict:
+    """A major from a list: the first spelling in major_aliases' order that the list has (not the first exact name)."""
+    wanted = major_aliases(major)
+    if is_choice(f) and _real(f.options):
+        opts = _real(f.options)
+        for w in wanted:
+            a = pick_or_text(f, [w])
+            if a.get("value") in opts and a.get("confidence") == "high":
+                return a
+    return pick_or_text(f, wanted)
 
 
 def gpa_option(options: list[str], gpa: str) -> Optional[str]:
@@ -282,6 +299,8 @@ def city_state(p: dict) -> list[str]:
 
 
 def eeo(f: Field, value: str) -> dict:
+    if value and is_choice(f) and not _real(f.options):  # choices not read yet (a Workday list): name yours
+        return A(value, "high")
     if value and is_choice(f) and f.options:
         hit = choose_option(f.options, value)
         if hit:
@@ -310,9 +329,45 @@ def rule(id: str, test: Callable[[str, Field], bool]):
 s = re.search  # short alias inside the tests
 
 
-@rule("resume-file", lambda q, f: f.type == "file" and bool(s(r"resume|\bcv\b|curriculum", q) or (s(r"resume|\bcv\b", f.hint or "") and not s(r"cover", q))))
+@rule("date-signed", lambda q, f: bool(s(r"dateSignedOn-dateSection(Month|Day|Year)", f.hint or "")))
+def _(p, f, q, c):
+    """The date beside your name on a self-identification form (Workday's CC-305): today."""
+    import datetime
+
+    d = datetime.date.today()
+    part = s(r"dateSection(Month|Day|Year)", f.hint).group(1)
+    return A({"Month": f"{d.month:02d}", "Day": f"{d.day:02d}", "Year": str(d.year)}[part], "high", "Today's date")
+
+
+@rule("signature-date", lambda q, f: bool(s(r"signature_?date|SignatureDate", f.hint or "")) or (f.type in ("text", "date") and bool(s(r"^(today'?s )?date( mm/dd/yyyy)?$", q))))
+def _(p, f, q, c):
+    """The date beside your signed name (Lever's disability form `eeo[disabilitySignatureDate]`, "Date MM/DD/YYYY"): today."""
+    import datetime
+
+    d = datetime.date.today()
+    return A(d.isoformat() if f.type == "date" else f"{d.month:02d}/{d.day:02d}/{d.year}", "high", "Today's date")
+
+
+@rule("essay-file", lambda q, f: f.type == "file" and not s(r"resume|\bcv\b|cover|transcript", q) and bool(s(r"\bprompts?\b|responses?\b|essays?\b|writing sample|short answers?|\bwords?\b", q)))
+def _(p, f, q, c):
+    return A(None, "high", "Your written answers (files/essay-JOB.pdf)", file="essay")
+
+
+@rule("autofill-file", lambda q, f: f.type == "file" and bool(s(r"autofill|auto-fill|parse (my|your) resume|import (from )?(your )?resume", q)))
+def _(p, f, q, c):
+    return A(None, "high", "Skipped: the site's own autofill redraws the form; Job Finder fills it")
+
+
+@rule("resume-file",lambda q, f: f.type == "file" and bool(s(r"resume|\bcv\b|curriculum", q) or (s(r"resume|\bcv\b", f.hint or "") and not s(r"cover", q))))
 def _(p, f, q, c):
     return A(None, "high", "Your resume", file="resume")
+
+
+@rule("attachments-file", lambda q, f: f.type == "file" and bool(s(r"^(upload|attach|add) (a )?files?\b( \(\d+ ?mb max\))?$|^additional documents?$", q)))
+def _(p, f, q, c):
+    """Workday's My Experience "Additional Documents" box ("Upload a file (5MB max)"), the only upload on the page and
+    required at some employers ("…such as resume (if not already uploaded…), cover letter…"): the resume."""
+    return A(None, "high", "Your resume (the form's general upload box)", file="resume")
 
 
 @rule("cover-letter-file", lambda q, f: f.type == "file" and bool(s(r"cover", q) or s(r"cover", f.hint or "")))
@@ -328,6 +383,48 @@ def _(p, f, q, c):
 @rule("other-file", lambda q, f: f.type == "file")
 def _(p, f, q, c):
     return A(None, "low", "Attach this yourself (transcript, portfolio, …)")
+
+
+WD_ROW = re.compile(r"^(workExperience|education)-(\d+)--(\w+?)(?:-dateSection(Month|Year))?(?:-input)?$")
+
+
+@rule("workday-row", lambda q, f: bool(WD_ROW.match(f.hint or "")))
+def _(p, f, q, c):
+    """Workday's My Experience rows (workExperience-99--jobTitle, education-100--school…): row n = the n-th job or
+    school in profile.yaml `experience` / `education` (from the resume), in the order the rows are on the page."""
+    kind, rid, part, ym = WD_ROW.match(f.hint).groups()
+    rows = c.get("wd_rows", {}).get(kind, [])
+    items = p.get("experience" if kind == "workExperience" else "education") or []
+    n = rows.index(rid) if rid in rows else -1
+    if not 0 <= n < len(items):
+        return A(None, "low", f"Add your {'jobs' if kind == 'workExperience' else 'schools'} to profile.yaml (experience/education)")
+    it = items[n]
+    if kind == "workExperience":
+        value = {"jobTitle": it.get("title"), "companyName": it.get("company"), "location": it.get("location"),
+                 "currentlyWorkHere": bool(it.get("current")), "roleDescription": it.get("description")}.get(part, "__date__")
+        if value == "__date__" and part in ("startDate", "endDate"):
+            date = str(it.get("start" if part == "startDate" else "end") or "")
+            if part == "endDate" and it.get("current"):
+                return A(None, "high", "Left blank: you work there now")
+            if not re.match(r"^\d{4}-\d{2}", date):
+                return A(None, "low", "Add the dates to profile.yaml experience")
+            return text(date[5:7] if ym == "Month" else date[:4])
+        if part == "currentlyWorkHere":
+            return A(value, "high")
+        return A(value or None, "high" if value else "low", "" if value else "Left blank")
+    if part in ("school", "schoolName"):
+        return text(it.get("school") or "")
+    if part == "degree":
+        return pick_or_text(f, degree_aliases(it.get("degree") or ""))
+    if part == "fieldOfStudy":
+        return pick_or_text(f, major_aliases(it.get("major") or ""))
+    if part == "gradeAverage":
+        # "" clears what Workday guessed from the resume (it can copy another school's GPA onto this row)
+        return A(it.get("gpa") or "", "high", "" if it.get("gpa") else "Left blank: no GPA for this school yet")
+    if part in ("firstYearAttended", "lastYearAttended", "startDate", "endDate"):
+        date = str(it.get("start" if part in ("firstYearAttended", "startDate") else "end") or "")
+        return text(date[5:7] if ym == "Month" else date[:4]) if date else A(None, "low", "Add the dates")
+    return A(None, "low", "")
 
 
 @rule("education-row", lambda q, f: bool(re.match(r"^(school|degree|discipline|start-month|start-year|end-month|end-year)--\d+$", f.hint or "")))
@@ -347,7 +444,7 @@ def _(p, f, q, c):
     if part == "degree":
         return pick_or_text(f, degree_aliases(e["degree"]))
     if part == "discipline":
-        return pick_or_text(f, major_aliases(e["major"]))
+        return pick_major(f, e["major"])
     date = e["start"] if part.startswith("start") else e["end"]
     m = re.match(r"^(\d{4})-(\d{2})", date or "")
     if not m:
@@ -384,7 +481,7 @@ def _(p, f, q, c):
     return yn("no", "high", f"You found it on {p.get('hearAbout') or 'your own'}")
 
 
-@rule("residence-state", lambda q, f: not s(r"\b(city|town)\b", q) and bool(s(r"(what|which) (u\.? ?s\.? )?state\b.{0,40}\b(reside|live|located|based)\b|state of (current )?residence|state (do )?you (currently )?(live|reside)", q)))
+@rule("residence-state", lambda q, f: not s(r"\b(city|town)\b", q) and bool(s(r"(what|which) (u\.? ?s\.? )?state\b.{0,40}\b(reside|live|located|based)\b|state of (current )?residence|state (do )?you (currently )?(live|reside)|state(/region)?,? (in )?which you (currently )?(live|reside)", q)))
 def _(p, f, q, c):
     st = p.get("state", "")
     return pick_or_text(f, [st, STATE_CODES.get(st.lower(), "")]) if st else text("")
@@ -396,9 +493,41 @@ def _(p, f, q, c):
     return A(cs[0], "high", alts=cs[1:]) if cs else text("")
 
 
-@rule("residence-country", lambda q, f: not s(r"authori[sz]ed|eligib|legally|permit|sponsor", q) and bool(s(r"country\b.{0,40}\b(reside|resident|live|living|located|residence|based)|\b(reside|live|located|based)\b.{0,40}\bcountry|country of (residence|current residence)", q)))
+@rule("residence-country", lambda q, f: not s(r"authori[sz](ed|ation)|eligib|legally|permit|sponsor", q) and bool(s(r"country\b.{0,40}\b(reside|resident|live|living|located|residence|based)|\b(reside|live|located|based)\b.{0,40}\bcountry|country of (residence|current residence)", q)))
 def _(p, f, q, c):
     return pick_or_text(f, [p.get("country", ""), "United States of America", "USA", "US"] if p.get("country") == "United States" else [p.get("country", "")])
+
+
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+EMP_DATE = re.compile(r"^(start|end)-date-(month|year)-(\d+)$")  # Greenhouse employment rows: start-date-month-0
+
+
+@rule("employment-row-date", lambda q, f: bool(EMP_DATE.match(f.hint or "")))
+def _(p, f, q, c):
+    which, part, n = EMP_DATE.match(f.hint).groups()
+    rows = p.get("experience") or []
+    ym = str((rows[int(n)] if int(n) < len(rows) else {}).get("start" if which == "start" else "end") or "")
+    if not re.match(r"^\d{4}-\d{2}", ym):
+        return text("")  # no such row, or a current job with no end date
+    return pick_or_text(f, [MONTHS[int(ym[5:7]) - 1]]) if part == "month" else text(ym[:4])
+
+
+@rule("employment-row", lambda q, f: not is_choice(f) and bool(re.match(r"^(company-name|title)-(\d+)$", f.hint or "")))
+def _(p, f, q, c):
+    kind, n = re.match(r"^(company-name|title)-(\d+)$", f.hint).groups()
+    rows = p.get("experience") or []
+    row = rows[int(n)] if int(n) < len(rows) else {}
+    return text(row.get("company" if kind == "company-name" else "title", ""))
+
+
+@rule("contact-employer", lambda q, f: is_choice(f) and bool(s(r"(may|can) we contact (your )?(current|present|previous)? ?employer", q)))
+def _(p, f, q, c):
+    return yn("yes")
+
+
+@rule("instruction-ack", lambda q, f: is_choice(f) and len(_real(f.options)) == 1 and bool(s(r"\b(above|below)\b.{0,60}\b(link|section|button)\b|please (enter|add|list) your", q)))
+def _(p, f, q, c):
+    return A(_real(f.options)[0], "high")  # a one-choice "Thank you" box under an instruction
 
 
 @rule("employment-company", lambda q, f: not is_choice(f) and (bool(re.match(r"^company( name)?$", q)) or (bool(re.match(r"^(company|employer)", q)) and bool(s(r"company|employ", f.hint or "")))))
@@ -440,7 +569,7 @@ def _(p, f, q, c):
     return A(False, "high", "Opt-ins stay off") if f.type == "checkbox" and not f.options else yn("no")
 
 
-@rule("consent", lambda q, f: (f.type == "checkbox" or is_choice(f)) and (bool(CONSENT_Q.search(q)) or (bool(f.options) and all(ACK_OPTION.match(o.strip()) for o in _real(f.options)))))
+@rule("consent", lambda q, f: (f.type == "checkbox" or is_choice(f)) and (bool(CONSENT_Q.search(q)) or (bool(_real(f.options)) and all(ACK_OPTION.match(o.strip()) for o in _real(f.options)))))
 def _(p, f, q, c):
     if not c.get("consent"):
         return A(None, "low", "Read this and tick it yourself, or allow consent in settings", consent=True)
@@ -458,6 +587,18 @@ def _(p, f, q, c):
     return yn(("yes" if re.search(r"\b(h-?1b|o-?1|tn|e-?3|l-?1)\b", v, re.I) else "no") if v else "")
 
 
+@rule("authorization-kind", lambda q, f: bool(s(r"(what|which) (kind|type)|if yes", q)) and bool(s(r"authori[sz]ation|sponsor|visa", q)) and is_choice(f)
+      and any(re.search(r"\b(cpt|opt)\b", o, re.I) for o in f.options))
+def _(p, f, q, c):
+    """"If yes, what kind?" with CPT / OPT / J-1 / Not applicable: an internship or co-op runs on CPT, a full-time job on OPT."""
+    if not re.search(r"f-?1|cpt|opt", p.get("visaStatus", ""), re.I):
+        return A(None, "low", "Pick the kind of work authorization you have")
+    intern = re.search(r"intern|co-?op|summer|placement", c.get("jobTitle") or "", re.I)
+    want = "cpt" if intern else "opt"
+    hit = next((o for o in f.options if re.search(rf"\b{want}\b", o, re.I)), None)
+    return A(hit) if hit else A(None, "low", "Pick CPT or OPT")
+
+
 @rule("sponsorship", lambda q, f: "sponsor" in q and not s(r"without (?:the )?(?:need (?:for|of) )?(?:any |visa |employer |immigration )?sponsor", q) and bool(s(r"(require|need|will you|do you|would you|seek|request)", q)))
 def _(p, f, q, c):
     now_only = s(r"\b(currently|now|at this time|to start)\b", q) and not s(r"future|later|or in the|at any (point|time)", q)
@@ -471,9 +612,28 @@ def _(p, f, q, c):
     return yn(opposite(p.get("needsSponsorshipNow", "")), "medium", "Only true while you're on CPT/OPT; check the wording")
 
 
-@rule("authorized", lambda q, f: bool(s(r"(legally )?(authori[sz]ed|eligible|permitted|entitled|right) to (?:lawfully )?work", q)) or (bool(s(r"work authori[sz]ation", q)) and bool(s(r"(do you|have|are you|valid)", q))))
+@rule("authorized", lambda q, f: bool(s(r"(legally )?(authori[sz]ed|eligible|permitted|entitled|right) to (?:lawfully )?work|(legal|lawful) (work )?authori[sz]ation to work", q)) or (bool(s(r"work authori[sz]ation", q)) and bool(s(r"(do you|have|are you|valid)", q))))
 def _(p, f, q, c):
-    return yn(p.get("authorizedToWork", ""))
+    v = p.get("authorizedToWork", "")
+    if v == "yes" and is_choice(f) and f.options:
+        # "Yes, without restrictions" / "Yes, with restrictions (visa…)": CPT/OPT is the restricted kind.
+        free = re.compile(r"without (any )?(restriction|limitation|sponsor)|unrestricted|no restriction|citizen|green card|permanent", re.I)
+        tied = re.compile(r"with (restriction|limitation)|restricted|\bvisa\b|\bopt\b|\bcpt\b|\bead\b|work permit", re.I)
+        all_yes = [o for o in _real(f.options) if YES_RE.match(o.strip())]
+        yeses = all_yes
+        if p.get("needsSponsorshipNow") != "yes":  # CPT/OPT needs no sponsorship now: never "Yes, with company sponsorship"
+            yeses = [o for o in yeses if not re.search(r"sponsor", o, re.I) or free.search(o)]
+        if len(all_yes) > 1 or any(free.search(o) for o in yeses):
+            if not yeses:
+                return A(None, "low", "Every Yes here asks for sponsorship; pick the one that fits")
+            if any_sponsorship(p) == "yes" or re.search(r"f-?1|j-?1|opt|cpt", p.get("visaStatus", ""), re.I):
+                hit = next((o for o in yeses if tied.search(o) and not free.search(o)), None)
+                # No visa choice: the owner's call is Yes (CPT now, OPT after), never a citizen / green card choice.
+                hit = hit or next((o for o in yeses if not re.search(r"citizen|green card|permanent", o, re.I)), None)
+                return A(hit) if hit else A(None, "low", "Pick the option for work authorization on a visa (CPT/OPT)")
+            if any_sponsorship(p) == "":
+                return A(None, "low", "Pick with or without restrictions")
+    return yn(v)
 
 
 @rule("visa-status", lambda q, f: bool(s(r"(visa|immigration|work authori[sz]ation|citizenship) (status|type)|type of (visa|work authori[sz]ation)|current visa", q)))
@@ -549,6 +709,8 @@ def _(p, f, q, c):
 # ---- contact
 @rule("first-name", lambda q, f: not is_choice(f) and bool(s(r"(^|your )(legal )?first name|given name|^first$", q)))
 def _(p, f, q, c):
+    if s(r"preferred", f.hint or ""):  # Workday: the Preferred Name section's "First Name" (id name--preferredName--firstName)
+        return text(p.get("preferredName") or p.get("firstName", ""))
     return text(p.get("firstName", ""))
 
 
@@ -562,14 +724,20 @@ def _(p, f, q, c):
     return A(p.get("preferredName") or p.get("firstName") or None, "high")
 
 
-@rule("full-name", lambda q, f: not is_choice(f) and bool(s(r"^(full |legal )?name$|full name|your name", q)))
+@rule("full-name", lambda q, f: not is_choice(f) and bool(s(r"^(full |legal )?name$|full (legal )?name|legal (full )?name|your name", q)))
 def _(p, f, q, c):
-    return text(" ".join(x for x in [p.get("firstName"), p.get("lastName")] if x))
+    legal = bool(s(r"legal|government|passport|\bid\b|identification", q))  # as on the ID: the middle name too
+    return text(" ".join(x for x in [p.get("firstName"), p.get("middleName") if legal else "", p.get("lastName")] if x))
 
 
 @rule("email", lambda q, f: not is_choice(f) and f.type != "checkbox" and (f.type == "email" or bool(s(r"e-?mail", q))))
 def _(p, f, q, c):
     return text(p.get("email", ""))
+
+
+@rule("phone-extension", lambda q, f: not is_choice(f) and bool(s(r"\bextension\b|\bext\.?$", q) or s(r"extension", f.hint or "")))
+def _(p, f, q, c):
+    return A("", "high", "Left blank: no extension")  # "" also clears a number an earlier run put there
 
 
 @rule("phone", lambda q, f: not is_choice(f) and f.type != "checkbox" and (f.type == "tel" or bool(s(r"phone|mobile|cell", q))))
@@ -579,7 +747,10 @@ def _(p, f, q, c):
 
 @rule("linkedin", lambda q, f: "linkedin" in q)
 def _(p, f, q, c):
-    return text(p.get("linkedin", ""))
+    v = (p.get("linkedin") or "").strip()
+    if v and not re.match(r"https?://", v):  # some forms (Workday) only take a full address
+        v = "https://www." + v.removeprefix("www.")
+    return text(v)
 
 
 @rule("github", lambda q, f: bool(s(r"github|git hub", q)))
@@ -593,12 +764,12 @@ def _(p, f, q, c):
     return A(v or None, "medium" if v and not p.get("website") else "high")
 
 
-@rule("street", lambda q, f: bool(s(r"street|address line 1|^address( 1)?$|mailing address|home address", q)))
+@rule("street", lambda q, f: f.type not in ("radio", "checkbox") and len(q) < 80 and bool(s(r"street|address line 1|^address( 1)?$|mailing address|home address", q)))
 def _(p, f, q, c):
     return text(p.get("street", ""))
 
 
-@rule("address2", lambda q, f: bool(s(r"address line 2|\bapt\b|apartment|suite|\bunit\b", q)))
+@rule("address2", lambda q, f: f.type not in ("radio", "checkbox") and len(q) < 80 and bool(s(r"address line 2|\bapt\b|apartment|suite|\bunit\b", q)))
 def _(p, f, q, c):
     return A(p.get("street2") or None, "high")
 
@@ -614,7 +785,7 @@ def _(p, f, q, c):
     return pick_or_text(f, [st, STATE_CODES.get(st.lower(), "")])
 
 
-@rule("zip", lambda q, f: bool(s(r"zip|postal", q)))
+@rule("zip", lambda q, f: f.type not in ("radio", "checkbox") and len(q) < 80 and bool(s(r"zip|postal", q)))
 def _(p, f, q, c):
     return text(p.get("zip", ""))
 
@@ -652,13 +823,17 @@ def _(p, f, q, c):
     return pick_or_text(f, degree_aliases(p.get("degree", "")))
 
 
-@rule("major", lambda q, f: bool(s(r"major|field of study|discipline|concentration|area of study", q)))
+@rule("major-other", lambda q, f: not is_choice(f) and bool(s(r"\bother\b", q)) and bool(s(r"major|field of study|discipline|concentration|area of study", q)))
+def _(p, f, q, c):
+    """The box after picking "Other" in a major list: the real major."""
+    return text(p.get("previousMajor" if s(r"undergrad|bachelor", q) else "major", ""))
+
+
+@rule("major", lambda q, f: bool(s(r"\bmajor\b(?! life)|field of study|discipline|concentration|area of study", q)) and not s(r"disabilit", q))
 def _(p, f, q, c):
     if s(r"secondary|dual|double|second major|minor", q):
         return A(None, "high", "Left blank: only your main field is in the profile")
-    if s(r"undergrad|bachelor", q):
-        return pick_or_text(f, major_aliases(p.get("previousMajor", "")))
-    return pick_or_text(f, major_aliases(p.get("major", "")))
+    return pick_major(f, p.get("previousMajor" if s(r"undergrad|bachelor", q) else "major", ""))
 
 
 @rule("gpa", lambda q, f: bool(s(r"\bgpa\b|grade point", q)))
@@ -687,7 +862,14 @@ def _(p, f, q, c):
 
 @rule("start-date", lambda q, f: bool(s(r"start date|when can you start|available to start|earliest (start|date)", q)))
 def _(p, f, q, c):
-    return text(p.get("startDate", "") and (month_year(p["startDate"]) if f.type not in ("date", "month") else p["startDate"]), "medium")
+    sd = str(p.get("startDate") or "")
+    if not sd:
+        return text("")
+    if f.type == "date":  # a date box takes a full day: the first of the month
+        return text(sd if len(sd) >= 10 else f"{sd[:7]}-01", "medium")
+    if s(r"pick (a )?date|mm\s*/\s*dd\s*/\s*yyyy|date\.\.\.", f.placeholder or "", re.I):  # a typed date picker
+        return text(f"{sd[5:7]}/{sd[8:10] if len(sd) >= 10 else '01'}/{sd[:4]}", "medium")
+    return text(sd[:7] if f.type == "month" else month_year(sd), "medium")
 
 
 @rule("availability", lambda q, f: bool(s(r"availability|which term|semester|season", q)))
@@ -700,12 +882,67 @@ def _(p, f, q, c):
     return A(p.get("salaryExpectation") or None, "medium" if p.get("salaryExpectation") else "low", "" if p.get("salaryExpectation") else "Say what you expect, or leave it for you")
 
 
+RACE_BOX = r"american indian|alaska native|\basian\b|black or african|native hawaiian|pacific islander|two or more races|\bwhite\b|not specified|declined? to answer|prefer not to (say|answer)|do not wish to"
+
+
+@rule("race-box", lambda q, f: f.type == "checkbox" and not f.options and len(q) < 90 and bool(s(RACE_BOX, q)))
+def _(p, f, q, c):
+    """Race shown as one checkbox per category (Workday's Voluntary Disclosures): tick yours, leave the rest."""
+    race = (p.get("race") or "").strip()
+    if not race:
+        return A(bool(s(r"declined? to answer|prefer not|do not wish", q)), "high", "Your race isn't set: declined")
+    return A(bool(re.search(rf"\b{re.escape(race)}\b", q, re.I)) and not s(r"two or more", q), "high")
+
+
+@rule("moving-from", lambda q, f: not is_choice(f) and bool(s(r"city,? state,? (and )?zip|(city|where).{0,40}moving from|relocat\w* from", q)))
+def _(p, f, q, c):
+    from .classify import STATES
+    st = next((k for k, v in STATES.items() if v.lower() == str(p.get("state", "")).lower()), p.get("state", ""))
+    v = " ".join(x for x in [f"{p.get('city', '')}, {st}".strip(", "), str(p.get("zip") or "")] if x)
+    return text(v) if p.get("city") else A(None, "low", "Add your city to profile.yaml")
+
+
+R.insert(0, R.pop())  # before the relocation rule: "tell us the city, state and zip you'd be moving from"
+
+
+@rule("sponsorship-countries", lambda q, f: not is_choice(f) and bool(s(r"(locations|countries).{0,60}require sponsorship|require sponsorship.{0,40}(locations|countries)", q)))
+def _(p, f, q, c):
+    return text("United States") if any_sponsorship(p) else text("N/A")
+
+
+R.insert(0, R.pop())
+
+
+@rule("sponsorship-type", lambda q, f: not is_choice(f) and bool(s(r"(describe|what|which|explain).{0,40}(type|kind) of (visa )?sponsorship|type of sponsorship", q)))
+def _(p, f, q, c):
+    v = p.get("visaStatus") or ""
+    if not v:
+        return A(None, "low", "Set your visa status in profile.yaml")
+    later = re.match(r"^y", str(p.get("needsSponsorshipLater", "")), re.I)
+    return text(f"{v}: my internship is authorized through CPT from my university, so no sponsorship is needed for it. "
+                "I would need H-1B sponsorship later for full-time work after graduation." if later else f"{v}.")
+
+
+R.insert(0, R.pop())  # before the yes/no sponsorship rule
+
+
+@rule("county", lambda q, f: bool(s(r"^county\b|\bcounty\b.{0,20}(of residence|you live)", q)))
+def _(p, f, q, c):
+    v = p.get("county") or ("Cook" if str(p.get("city", "")).lower() == "chicago" else "")
+    return A(v or None, "high" if v else "low", "" if v else "Add your county to profile.yaml", alts=[f"{v} County"] if v else [])
+
+
+@rule("phone-type", lambda q, f: bool(s(r"phone (device )?type|type of phone", q)))
+def _(p, f, q, c):
+    return pick_or_text(f, ["Mobile", "Cell", "Mobile Phone"]) if p.get("phone") else A(None, "low", "Add your phone to profile.yaml")
+
+
 @rule("hear-about", lambda q, f: bool(s(r"how did you (hear|find|learn)|where did you (hear|find|learn)|source of (application|referral)|referral source", q)))
 def _(p, f, q, c):
-    return pick_or_text(f, [p.get("hearAbout") or "LinkedIn", "Job board", "Online", "Other"])
+    return pick_or_text(f, [p.get("hearAbout") or "LinkedIn", "Job Board", "Social Media", "Online", "Internet", "Website", "Other"])
 
 
-@rule("worked-here", lambda q, f: bool(s(r"(worked|employed) (for|at|by|with) (us|this company|[a-z]+) before|previously (been )?(worked|employed)|former employee", q)))
+@rule("worked-here", lambda q, f: bool(s(r"(are|were) you a (previous|former|past) employee of|(worked|employed) (for|at|by|with) (us|this company|[a-z]+) before|previously (been )?(worked|employed)|former\b.{0,40}\bemployee|ever (been )?(directly )?(worked|employed) (at|for|by|with)|have you been employed by [\w.&' -]{2,40}(,? or any (subsidiary|affiliate)|,? in the past)", q)))
 def _(p, f, q, c):
     return yn(p.get("workedHereBefore") or "no", "high" if p.get("workedHereBefore") else "medium")
 
@@ -734,6 +971,19 @@ def _(p, f, q, c):
     return text("; ".join(langs))
 
 
+@rule("skills", lambda q, f: bool(s(r"^\s*(type to add |add (your )?)?skills\s*\*?\s*$|^\s*(your )?(technical )?skills\s*\*?\s*$", q)))
+def _(p, f, q, c):
+    skills = [x.strip() for x in re.split(r"[;\n,]", p.get("skills", "")) if x.strip()]
+    if not skills:
+        return text("", note="Add your skills to your profile (skills:)")
+    if is_choice(f) and f.options:
+        hits = [h for h in (choose_option(f.options, x) for x in skills) if h]
+        return A(hits if f.multiple or f.type == "checkbox" else (hits[0] if hits else None), "high" if hits else "low")
+    if f.type in ("text", "textarea"):
+        return A(", ".join(skills))
+    return A(skills, each=True)  # Workday's search-and-pick skills box: pick each one
+
+
 # ---- voluntary self-identification
 @rule("eeo-transgender", lambda q, f: bool(s(r"transgender|sex assigned at birth", q)))
 def _(p, f, q, c):
@@ -748,6 +998,8 @@ def _(p, f, q, c):
 @rule("eeo-hispanic", lambda q, f: bool(s(r"hispanic|latin[oax]", q)))
 def _(p, f, q, c):
     v = (p.get("hispanicLatino") or "").strip()
+    if f.type == "checkbox" and not f.options:  # one box among the race boxes: tick it only if you are
+        return A(bool(re.match(r"^yes\b", v, re.I)), "high")
     if re.match(r"^(no|not)\b", v, re.I) and is_choice(f):
         return pick_or_text(f, ["No", "Not Hispanic or Latino", "Not Hispanic or Latinx", "I am not Hispanic or Latino"])
     if re.match(r"^yes\b", v, re.I) and is_choice(f):
@@ -764,10 +1016,28 @@ def _(p, f, q, c):
 def _(p, f, q, c):
     v = p.get("veteran", "")
     if re.match(r"^no\b", v, re.I) and is_choice(f):
-        hit = next((o for o in f.options if re.search(r"not a (protected )?veteran|i am not", o, re.I)), None) or choose_option(f.options, "no")
+        # Never "I identify as a veteran, just not a protected veteran": that one says you ARE a veteran.
+        opts = [o for o in f.options if not re.search(r"identify as (a|one)", o, re.I)]
+        hit = (next((o for o in opts if re.search(r"\bnot a veteran\b|i am not a veteran", o, re.I)), None)
+               or next((o for o in opts if re.search(r"i am not a protected veteran|\bnot a protected veteran\b", o, re.I)), None)
+               or next((o for o in opts if re.match(r"^no\b", o, re.I)), None))
         if hit:
             return A(hit)
+        if not f.options:  # choices not read yet (a Workday list): name the right one, never a bare "No"
+            return A("I am not a veteran", "high", alts=["I am not a protected veteran"])
     return eeo(f, v)
+
+
+DISABILITY_BOX = r"^\s*(yes,? i (have|had) a disability|no,? i (do not|don't) have a disability|i (do not|don't) (want|wish) to answer)"
+
+
+@rule("disability-box", lambda q, f: f.type == "checkbox" and not f.options and bool(s(DISABILITY_BOX, q, re.I)))
+def _(p, f, q, c):
+    """The disability form (CC-305) as one checkbox per answer (Workday's Self Identify): tick yours only."""
+    v = str(p.get("disability") or "").strip().lower()
+    want = "yes" if v.startswith("yes") else "no" if v.startswith("no") else "decline"
+    have = "yes" if s(r"^\s*yes", q, re.I) else "no" if s(r"^\s*no", q, re.I) else "decline"
+    return A(want == have, "high")
 
 
 @rule("eeo-disability", lambda q, f: bool(s(r"disabilit", q)))
@@ -789,20 +1059,57 @@ def _(p, f, q, c):
 # ------------------------------------------------------------------ entry
 
 
+FILLER_PLACEHOLDER = re.compile(r"^\s*(type|start typing|pick|select|choose|enter|search|write|add|click|your answer|answer)\b[^?]{0,25}(\.\.\.|…)?\s*$|^\s*(\.\.\.|…)?\s*$", re.I)
+
+
+_MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+
+
+def date_part(value: str, part: str) -> str:
+    """A whole date answer ("May 2028", "2028-05", "2028-05-15", "05/15/2028", "05/2028") cut to the one box a
+    Workday date shows (dateSectionMonth / Day / Year: typing "May 2028" into the month box left "2"). Day not
+    known = 01. Anything that isn't a date is returned as it was."""
+    v = value.strip()
+    y = mo = dd = None
+    if m := re.match(r"^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?", v):
+        y, mo, dd = m.group(1), int(m.group(2)), m.group(3)
+    elif m := re.match(r"^(\d{1,2})/(?:(\d{1,2})/)?(\d{4})$", v):
+        mo, dd, y = int(m.group(1)), m.group(2), m.group(3)
+    elif m := re.match(r"^([a-z]{3})[a-z]*\.?\s+(?:(\d{1,2}),?\s+)?(\d{4})$", v, re.I):
+        mo, dd, y = _MONTHS.get(m.group(1).lower()), m.group(2), m.group(3)
+    if not (y and mo):
+        return value
+    return {"Month": f"{mo:02d}", "Day": f"{int(dd or 1):02d}", "Year": y}[part]
+
+
 def answer_fields(fields: list[Field], profile: dict, context: Optional[dict] = None) -> list[dict]:
     """One answer per field, from saved answers first, then the rules."""
     ctx = dict(context or {})
     rows = sorted({int(m.group(1)) for f in fields if (m := re.match(r"^school--(\d+)$", f.hint or ""))})
     ctx["education_rows"] = rows
+    wd: dict[str, list[str]] = {}
+    for f in fields:  # Workday rows in page order
+        m = WD_ROW.match(f.hint or "")
+        if m and m.group(2) not in wd.setdefault(m.group(1), []):
+            wd[m.group(1)].append(m.group(2))
+    ctx["wd_rows"] = wd
     saved = list(ctx.get("saved") or []) + list(profile.get("custom") or [])
     out = []
     for f in fields:
-        q = normalize(f"{f.label} {f.placeholder}".strip())
-        hit = next((x for x in saved if same_question(x["question"], q)), None)
+        ph = "" if FILLER_PLACEHOLDER.match(f.placeholder or "") else f.placeholder  # "Type here..." says nothing about the question
+        q = normalize(f"{f.label} {ph}".strip())
+        # the same wording first; a looser match ("Field of Study" vs "major or field of study") only after
+        hit = next((x for x in saved if normalize(x["question"]) == q), None) or next((x for x in saved if same_question(x["question"], q)), None)
         if hit and f.type != "file":
-            value = choose_option(f.options, hit["answer"]) if is_choice(f) and f.options else hit["answer"]
+            if is_choice(f) and f.options and f.multiple and ";" in str(hit["answer"]):  # "a; b" ticks several boxes
+                value = [o for o in (choose_option(f.options, part.strip()) for part in str(hit["answer"]).split(";")) if o]
+            else:
+                value = choose_option(f.options, hit["answer"]) if is_choice(f) and f.options else hit["answer"]
             if f.type == "checkbox" and not f.options:
                 value = bool(YES_RE.match(str(hit["answer"])))
+            part = s(r"dateSection(Month|Day|Year)", f.hint or "")
+            if part and isinstance(value, str):  # a saved whole date ("2027-06-01") into one Workday date box
+                value = date_part(value, part.group(1))
             if value not in (None, ""):
                 ai = hit.get("source") == "ai"
                 out.append({"key": f.key, "value": value, "confidence": "medium" if ai else "high", "rule": "saved-ai-answer" if ai else "saved-answer", "note": "Written by AI: read it before it's sent" if ai else ""})
@@ -815,7 +1122,7 @@ def answer_fields(fields: list[Field], profile: dict, context: Optional[dict] = 
             if a is None:
                 continue
             v = a.get("value")
-            if isinstance(v, list) and not (f.multiple or f.type == "checkbox"):
+            if isinstance(v, list) and not (f.multiple or f.type == "checkbox" or a.get("each")):
                 a["value"] = v[0] if v else None
             if a.get("value") in ("yes", "no") and is_choice(f) and f.options:
                 hit = choose_option(f.options, a["value"])
@@ -823,6 +1130,9 @@ def answer_fields(fields: list[Field], profile: dict, context: Optional[dict] = 
             if a.get("value") in ("yes", "no") and f.type == "checkbox" and not f.options:
                 a["value"] = a["value"] == "yes"
             answered = {"key": f.key, "rule": rid, **a}
+            part = s(r"dateSection(Month|Day|Year)", f.hint or "")
+            if part and isinstance(answered.get("value"), str):
+                answered["value"] = date_part(answered["value"], part.group(1))
             break
         if answered is None:
             open_q = f.type == "textarea" or bool(OPEN_QUESTION.search(q))

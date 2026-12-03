@@ -540,9 +540,9 @@
         "signIn": "none",
         "notes": "https://jobs.ashbyhq.com/{token}/{uuid}/application. Yes/No are buttons, file upload with resume parse, custom location combobox."
       },
-      "automation": "full",
+      "automation": "fill",
       "confidence": "verified",
-      "notes": ""
+      "notes": "Submit is ignored when Ashby's invisible reCAPTCHA scores the browser as automated (seen 2026-11-04/05): fill, then the owner presses Submit."
     },
     {
       "id": "smartrecruiters",

@@ -24,3 +24,7 @@ __pycache__/
 
 # Claude Code project settings with this computer's paths
 /.mcp.json
+
+# Local agent configs with this computer's paths
+/.codex/
+/.claude/launch.json
