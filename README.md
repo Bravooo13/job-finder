@@ -25,7 +25,8 @@ SQLite file under `data/`, which never leaves your machine.
 | **v1** (this page) | The Next.js web app on http://localhost:3737 with the Chrome extension, built-in AI agents and an MCP server. | [Getting started](#getting-started) below |
 
 They don't depend on each other. vnext can import v1's data (`import-v1`).
-If you just want to try it, start with vnext.
+If you just want to try it, start with vnext: [GETTING-STARTED.md](./GETTING-STARTED.md) is the
+short version.
 
 ## Features
 
