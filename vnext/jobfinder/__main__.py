@@ -189,9 +189,17 @@ def cmd_jobs(a) -> None:
     store.refit()
     order = {"tier": "coalesce(tier, 9), tier_points desc, fit desc", "fit": "fit desc, score desc", "score": "score desc, fit desc", "new": "created_at desc"}[a.sort]
     print(f"{'id':<12}  tier  pts  fit  {'visa':<15} {'title':<60}  {'company':<24} where")
-    for j in store.jobs(" and ".join(where), tuple(args), order=order, limit=a.limit):
+    rows = store.jobs(" and ".join(where), tuple(args), order=order, limit=a.limit)
+    for j in rows:
         t = f"T{j['tier']}" if j.get("tier") else "-"
         print(f"{j['id']}  {t:>4}  {j['tier_points'] if j.get('tier_points') is not None else '':>3}  {j['fit'] if j['fit'] is not None else '':>3}  {j['visa']:<15} {j['title'][:60]:<60}  {j['company'] or '':<24} {j['location'] or ''}")
+    if not rows and not a.everything and store.jobs("1=1", (), limit=1):
+        from . import fit
+
+        print("\nNo jobs match. `python -m jobfinder focus` says why jobs were left out; `--everything` lists them all.")
+        if not fit.RESUME_TEXT.exists():
+            print(f"No resume text yet, so resume fit stays low and `min_fit` in private/focus.yaml hides everything: "
+                  f"save your resume as text at {fit.RESUME_TEXT} and run `python -m jobfinder fit --build`.")
 
 
 def cmd_fit(a) -> None:
